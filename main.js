@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=7.8';
+import { createLivingCity } from './living_city.js?v=7.9';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.8';
-import { createEnv, WEATHER } from './env.js?v=7.8';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.8';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.9';
+import { createEnv, WEATHER } from './env.js?v=7.9';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.9';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -135,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '7.8';
+const BUILDID = '7.9';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -238,7 +238,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=7.8', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.9', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -342,7 +342,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.8', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.9', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -532,22 +532,27 @@ function makeStationCrowd() {
   if (!pos.length) return;
   const n = pos.length / 3;
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 0.95, 3, 6), mat, n);
-  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 6, 5), mat, n);
+  const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.20, 0.92, 3, 6), mat, n);
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.185, 7, 6), mat, n);
+  const hair = new THREE.InstancedMesh(new THREE.SphereGeometry(0.192, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.52), mat, n);
   const d = new THREE.Object3D(), col = new THREE.Color();
   const shirts = [0xd8d4c8, 0x2f4a6b, 0x8a3f3a, 0x3f5a3a, 0xd8b93a, 0x6b6f78, 0xb06a8a, 0x4a4a52];
   const skin = [0x8d5a3b, 0xa8704a, 0x6f4630, 0xc08a5e];
+  const hairCol = [0x1e1815, 0x2a2320, 0x12100f, 0x3a2b21];
   for (let i = 0; i < n; i++) {
-    d.position.set(pos[i * 3], pos[i * 3 + 1] + 0.75, pos[i * 3 + 2]);
+    d.position.set(pos[i * 3], pos[i * 3 + 1] + 0.70, pos[i * 3 + 2]);
     d.rotation.set(0, seeds[i] * 6.28, 0); d.updateMatrix();
     body.setMatrixAt(i, d.matrix);
     col.set(shirts[(seeds[i] * shirts.length) | 0]); body.setColorAt(i, col);
-    d.position.y = pos[i * 3 + 1] + 1.62; d.updateMatrix();
+    d.position.y = pos[i * 3 + 1] + 1.50; d.updateMatrix();
     head.setMatrixAt(i, d.matrix);
     col.set(skin[(seeds[i] * skin.length) | 0]); head.setColorAt(i, col);
+    d.position.y = pos[i * 3 + 1] + 1.51; d.updateMatrix();
+    hair.setMatrixAt(i, d.matrix);
+    col.set(hairCol[(seeds[i] * hairCol.length) | 0]); hair.setColorAt(i, col);
   }
-  for (const m of [body, head]) { m.frustumCulled = false; m.renderOrder = 9; m.userData.total = n; scene.add(m); }
-  stationCrowd = [body, head];
+  for (const m of [body, head, hair]) { m.frustumCulled = false; m.renderOrder = 9; m.userData.total = n; scene.add(m); }
+  stationCrowd = [body, head, hair];
   updateStationCrowd();
 }
 
@@ -567,9 +572,10 @@ function makeStations() {
   // corrugated canopy roof: fine ribbing plus weathering so the big platform canopy is not a blank plate
   const ribCv = document.createElement('canvas'); ribCv.width = 64; ribCv.height = 64;
   { const c = ribCv.getContext('2d'); c.fillStyle = '#8d959c'; c.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 64; i += 4) { c.fillStyle = i % 8 === 0 ? '#7b838a' : '#9aa2a8'; c.fillRect(0, i, 64, 2); }
-    const rr3 = rng(23); for (let i = 0; i < 90; i++) { c.fillStyle = rr3() < 0.5 ? 'rgba(90,96,100,0.25)' : 'rgba(160,166,170,0.2)'; c.fillRect(rr3() * 64, rr3() * 64, 3 + rr3() * 6, 1 + rr3() * 3); } }
-  const ribTex = new THREE.CanvasTexture(ribCv); ribTex.wrapS = ribTex.wrapT = THREE.RepeatWrapping; ribTex.repeat.set(30, 6); ribTex.colorSpace = THREE.SRGBColorSpace; ribTex.anisotropy = 4;
+    // corrugated sheet: ribs run the length of the platform, so the variation is across the width only
+    for (let i = 0; i < 64; i += 4) { c.fillStyle = '#858d94'; c.fillRect(0, i, 64, 1); c.fillStyle = '#959da3'; c.fillRect(0, i + 1, 64, 1); }
+    c.fillStyle = '#6f777e'; c.fillRect(0, 0, 64, 1); c.fillRect(0, 32, 64, 1); }
+  const ribTex = new THREE.CanvasTexture(ribCv); ribTex.wrapS = ribTex.wrapT = THREE.RepeatWrapping; ribTex.repeat.set(5, 4); ribTex.colorSpace = THREE.SRGBColorSpace; ribTex.anisotropy = 8;
   const roofMat = new THREE.MeshLambertMaterial({ color: 0x8d959c, map: ribTex });
   const colMat = new THREE.MeshLambertMaterial({ color: 0x8f8b80 });
   const fobMat = new THREE.MeshLambertMaterial({ color: 0x74889e });
