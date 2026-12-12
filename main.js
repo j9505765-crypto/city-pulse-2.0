@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=6.7';
+import { createLivingCity } from './living_city.js?v=6.8';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.7';
-import { createEnv, WEATHER } from './env.js?v=6.7';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.7';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.8';
+import { createEnv, WEATHER } from './env.js?v=6.8';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.8';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -134,6 +134,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
+const BUILDID = '6.8';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -141,8 +142,18 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // ---------- load ----------
 async function load() {
   setProgress(3, 'Downloading map data');
-  const res = await fetch('./city.json');
-  DATA = await res.json();
+  // The map data is 1.6 MB and never changes between deploys, so a returning visit reads it from IndexedDB
+  // instead of the network. The build id is part of the key so a new deploy refetches.
+  const idbGet = (k) => new Promise((res) => { try { const rq = indexedDB.open('cp_cache', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onerror = () => res(null); rq.onsuccess = () => { try { const g = rq.result.transaction('kv', 'readonly').objectStore('kv').get(k); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); } catch (e) { res(null); } }; } catch (e) { res(null); } });
+  const idbSet = (k, v) => new Promise((res) => { try { const rq = indexedDB.open('cp_cache', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onerror = () => res(); rq.onsuccess = () => { try { const t = rq.result.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => res(); } catch (e) { res(); } }; } catch (e) { res(); } });
+  const dkey = 'city.json:' + BUILDID;
+  const cached = await idbGet(dkey);
+  if (cached) { DATA = cached; }
+  else {
+    const res = await fetch('./city.json');
+    DATA = await res.json();
+    idbSet(dkey, DATA);
+  }
   geoSetOrigin(DATA.origin[0], DATA.origin[1]); // the one geographic anchor for the whole app
   try { TERR = { nx: 399, nz: 373, step: 24, x0: DATA.win[0], y0: DATA.win[1], data: new Int16Array(await (await fetch('./terrain.bin')).arrayBuffer()) }; } catch (e) { TERR = null; }
   try { RNAMES = await (await fetch('./roadnames.json')).json(); } catch (e) { RNAMES = []; }
@@ -195,7 +206,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=6.7', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=6.8', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -281,7 +292,7 @@ async function load() {
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '6.7'; let dStat = 'off';
+  const BUILD = BUILDID; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
@@ -291,12 +302,12 @@ async function load() {
     if (kitMeshes && roofProps.length) { for (const k of ['A', 'So', 'Di']) kitMeshes[k].visible = on; const [tm, sm] = roofProps; tm.geometry = origGeo.tm; sm.geometry = origGeo.sm; tm.material = origGeo.tmm; sm.material = origGeo.smm; }
     const u = layerRefs.groundMat.userData.sat; if (u.uAtlas.value) u.uDetail.value = on ? 1 : 0;
     try { localStorage.setItem('cp_detail', detChk.checked ? '1' : '0'); } catch (e) {}
-    dStat = !detChk.checked ? 'off' : realChk.checked ? 'off (Real data only is on)' : (u.uAtlas.value && kitMeshes) ? 'on' : (u.uAtlas.value ? 'on, roof kit missing' : (kitLoading ? 'loading' : 'failed to load')); showBuild();
+    dStat = !detChk.checked ? 'off' : realChk.checked ? 'off (Real data only is on)' : u.uAtlas.value ? 'on' : (kitLoading ? 'loading' : 'failed to load'); showBuild();
   }
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.7', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.8', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -439,6 +450,7 @@ function makeStations() {
   const roofMat = new THREE.MeshLambertMaterial({ color: 0x8d959c });
   const colMat = new THREE.MeshLambertMaterial({ color: 0x8f8b80 });
   const fobMat = new THREE.MeshLambertMaterial({ color: 0x74889e });
+  const copMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c8 });
   const fobRoofMat = new THREE.MeshLambertMaterial({ color: 0x8d959c });
   const g = new THREE.Group();
   for (const [, , sx, sy] of spots) {
@@ -461,9 +473,26 @@ function makeStations() {
     const cxp = best.px + nx * 14, cyp = best.py + ny * 14;
     const plat = new THREE.Mesh(new THREE.BoxGeometry(200, 1.4, 16), platMat);
     plat.position.set(cxp, 0.7, -cyp); plat.rotation.y = best.ang; plat.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(190, 0.7, 15), roofMat);
-    roof.position.set(cxp, 7.4, -cyp); roof.rotation.y = best.ang; roof.castShadow = true;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(190, 0.45, 15), roofMat);
+    roof.position.set(cxp, 7.3, -cyp); roof.rotation.y = best.ang; roof.castShadow = true;
     g.add(plat, roof);
+    // the canopy has to read as sitting on something: fascia along both edges, white platform coping strips
+    for (const side of [-1, 1]) {
+      const fas = new THREE.Mesh(new THREE.BoxGeometry(190, 0.85, 0.25), colMat);
+      fas.position.set(cxp + Math.sin(best.ang) * 7.4 * side, 7.15, -(cyp - Math.cos(best.ang) * 7.4 * side));
+      fas.rotation.y = best.ang; g.add(fas);
+      const cop = new THREE.Mesh(new THREE.BoxGeometry(200, 0.06, 0.7), copMat);
+      cop.position.set(cxp + Math.sin(best.ang) * 7.3 * side, 1.43, -(cyp - Math.cos(best.ang) * 7.3 * side));
+      cop.rotation.y = best.ang; g.add(cop);
+    }
+    // station building on the platform side, so the platform is not a bare slab in a field
+    const sb = new THREE.Mesh(new THREE.BoxGeometry(26, 4.6, 9), platMat);
+    sb.position.set(cxp + Math.sin(best.ang) * 15.5, 2.3, -(cyp - Math.cos(best.ang) * 15.5));
+    sb.rotation.y = best.ang; sb.castShadow = true; sb.receiveShadow = true;
+    const sbr = new THREE.Mesh(new THREE.BoxGeometry(27, 0.4, 10), roofMat);
+    sbr.position.set(cxp + Math.sin(best.ang) * 15.5, 4.8, -(cyp - Math.cos(best.ang) * 15.5));
+    sbr.rotation.y = best.ang; sbr.castShadow = true;
+    g.add(sb, sbr);
     for (let s = -88; s <= 88; s += 22) {
       const cm = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7, 0.8), colMat);
       cm.position.set(best.px + nx * 14 + Math.cos(best.ang) * s, 3.7, -(best.py + ny * 14 + Math.sin(best.ang) * s));
@@ -805,8 +834,8 @@ function makeCatenary() {
   let nSpans = 0;
   for (const p of lines) nSpans += Math.max(0, Math.floor(p.len / SPAN) - 1);
   if (!nSpans) return;
-  const colG = new THREE.BoxGeometry(0.32, 7.0, 0.32); colG.translate(0, 3.5, 0);
-  const beamG = new THREE.BoxGeometry(LAT * 2 + 0.9, 0.3, 0.3); beamG.translate(0, 6.5, 0);
+  const colG = new THREE.BoxGeometry(0.24, 6.4, 0.24); colG.translate(0, 3.2, 0);
+  const beamG = new THREE.BoxGeometry(LAT * 2 + 0.9, 0.24, 0.24); beamG.translate(0, 6.0, 0);
   const mMat = new THREE.MeshLambertMaterial({ color: 0x4a4d52 });
   const cols = new THREE.InstancedMesh(colG, mMat, nSpans * 2);
   const beams = new THREE.InstancedMesh(beamG, mMat, nSpans);
@@ -1329,7 +1358,13 @@ function updateCamera(dt) {
     if (k >= 1) tween = null;
   }
   updateCompass();
-  if (mode === 'explore') { controls.update(); if (camera.position.y < 4) camera.position.y = 4; }
+  if (mode === 'explore') {
+    controls.update();
+    // There is no street-scale detail under about 200 m yet, so pinching in used to destroy the illusion in
+    // one gesture. Ease the camera to a stop at 95 m instead of jolting it: the limit is honest and soft.
+    const MINY = 95;
+    if (camera.position.y < MINY) camera.position.y += (MINY - camera.position.y) * Math.min(1, dt * 9);
+  }
   else if (mode === 'drone') {
     droneU = (droneU + (62 * dt) / droneLen) % 1;
     const p = droneCurve.getPointAt(droneU), la = droneCurve.getPointAt((droneU + 0.012) % 1); la.y = Math.max(0, la.y - 90);
