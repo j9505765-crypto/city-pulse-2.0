@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.2';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.3';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -459,6 +459,26 @@ export function makeGroundMaterial() {
           s = pow(clamp(s, 0.0, 1.0), vec3(2.2));
           float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
           diffuseColor.rgb = mix(diffuseColor.rgb, clamp(s, 0.0, 1.0) * (0.86 + 0.2 * n) * (0.93 + 0.14 * grain), 0.9 * edge);
+        }
+      }
+      // Street-scale ground, near field only. The satellite mosaic is 10 m per pixel, so inside about
+      // 220 m it is colour without scale, and its dry-grass green reads as lawn from 95 m up. This adds
+      // surface scale and takes the green toward dirt and gravel, then fades out completely by 220 m so
+      // the far field keeps the real imagery with no visible seam.
+      {
+        float camD = length(vGp.xz - uCam.xz);
+        float nearF = 1.0 - smoothstep(150.0, 220.0, camD);
+        if (nearF > 0.01) {
+          float g1 = vn(vGp.xz * 1.7);
+          float g2 = vn(vGp.xz * 5.3);
+          float g3 = vn(vGp.xz * 0.38);
+          float worn = smoothstep(0.58, 0.78, g3);
+          float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          float grn2 = clamp((diffuseColor.rgb.g - (diffuseColor.rgb.r * 0.5 + diffuseColor.rgb.b * 0.5)) * 5.0, 0.0, 1.0);
+          // dirt where the imagery says grass: dry earth and gravel, at matched luminance
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.235, 0.192, 0.140), (0.42 + 0.25 * grn2) * nearF);
+          diffuseColor.rgb *= 1.0 + ((g1 - 0.5) * 0.30 + (g2 - 0.5) * 0.18) * nearF;
+          diffuseColor.rgb *= 1.0 - 0.20 * worn * nearF;
         }
       }
       if (uCreekOn > 0.5 && uOn < 0.5) {
