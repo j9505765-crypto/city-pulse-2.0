@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=8.1';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=8.2';
 
 export const CH = 500; // chunk size in metres
 // these are the roof/type palettes; 2 and 3 were cold blue-greys, which is where the frame's blue cast came from
@@ -652,7 +652,7 @@ export function paintGeom(g, col, jit) {
 export function compoundWalls(BLIST, terrainH, seed = 4242) {
   const r = rng(seed);
   const pos = [], nor = [], col = [];
-  const PAL = [0xe2dccd, 0xd9d3c6, 0xc8a878, 0xd8cdb4, 0x9c968c, 0xd2b0a2, 0xaab2b6, 0x9a6f53, 0xbfc4b8, 0xc4b393];
+  const PAL = [0xe2dccd, 0xd9d3c6, 0xb9b1a3, 0xd8cdb4, 0x9c968c, 0xd2b0a2, 0xaab2b6, 0x8f7a66, 0xbfc4b8, 0xb3ac9e];
   const tmp = new THREE.Color();
   const push = (x, y, z, nx, ny, nz, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
   const quad = (a, b, c2, d, n, c) => {
