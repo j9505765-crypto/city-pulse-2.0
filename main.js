@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=6.4';
+import { createLivingCity } from './living_city.js?v=6.5';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.4';
-import { createEnv, WEATHER } from './env.js?v=6.4';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.4';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.5';
+import { createEnv, WEATHER } from './env.js?v=6.5';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.5';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -194,7 +194,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=6.4', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=6.5', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -260,7 +260,7 @@ async function load() {
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '6.4'; let dStat = 'off';
+  const BUILD = '6.5'; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
@@ -275,9 +275,9 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.4', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.5', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
-      const kit = await (await fetch('./roofkit.json?v=6.4')).json();
+      const kit = await (await fetch('./roofkit.json?v=6.5')).json();
       const geo = {};
       for (const [n, d] of Object.entries(kit)) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3)); g.setIndex(d.i); g.computeBoundingSphere(); geo[n] = g; }
       const vc = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -484,13 +484,55 @@ function updateBoats(t) {
 
 
 function makeTrees() {
-  const list = treePositions(DATA, QUAL.high.trees);
+  const raw = treePositions(DATA, QUAL.high.trees);
+  // Reject trees that would grow through a building, stand on the railway or on a platform.
+  // Building footprints are bucketed into 60 m cells so this stays cheap over 31k buildings.
+  const cell = 60, bgrid = new Map();
+  for (const b of DATA.b) {
+    const f = b[2]; if (!f || f.length < 8) continue;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < f.length; i += 2) { const X = f[i], Y = f[i + 1]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+    const rec = { f, x0, x1, y0, y1 };
+    for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++) for (let gy = Math.floor(y0 / cell); gy <= Math.floor(y1 / cell); gy++) {
+      const kk = gx + ':' + gy; let arr = bgrid.get(kk); if (!arr) { arr = []; bgrid.set(kk, arr); } arr.push(rec);
+    }
+  }
+  const pip = (f, x, y) => { let ins = false; const n = f.length / 2; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = f[2 * i], yi = f[2 * i + 1], xj = f[2 * j], yj = f[2 * j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins; } return ins; };
+  const rc = 13, railCells = new Set();
+  for (const [, , f] of DATA.rail) {
+    if (!f || f.length < 4) continue;
+    for (let i = 0; i + 3 < f.length; i += 2) {
+      const ax = f[i], ay = f[i + 1], bx = f[i + 2], by = f[i + 3];
+      const L = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(L / 4));
+      for (let st = 0; st <= steps; st++) {
+        const t = st / steps, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+        const cx0 = Math.floor(x / rc), cy0 = Math.floor(y / rc);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) railCells.add((cx0 + dx) + ':' + (cy0 + dy));
+      }
+    }
+  }
+  let dropped = 0;
+  const list = raw.filter(([x, y]) => {
+    if (railCells.has(Math.floor(x / rc) + ':' + Math.floor(y / rc))) { dropped++; return false; }
+    const arr = bgrid.get(Math.floor(x / cell) + ':' + Math.floor(y / cell));
+    if (arr) for (const b of arr) if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && pip(b.f, x, y)) { dropped++; return false; }
+    return true;
+  });
+  console.log('trees: kept', list.length, 'dropped', dropped, 'of', raw.length);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   treeMesh = new THREE.InstancedMesh(makeTreeGeometry(), mat, list.length);
   const d = new THREE.Object3D(), col = new THREE.Color(), r = rng(8);
+  // three silhouettes out of one geometry by non-uniform scaling: round, columnar (tamarind/mango) and
+  // wide spreading (neem), plus a 0.5-1.9 size range so the rows stop reading as copies
   list.forEach(([x, y, s, wood], i) => {
-    d.position.set(x, 0.2 + terrainHAt(x, y), -y); d.scale.set(s, s * (0.9 + r() * 0.5), s); d.rotation.y = r() * 6.28; d.updateMatrix(); treeMesh.setMatrixAt(i, d.matrix);
-    col.setHSL(0.19 + r() * 0.08, 0.16 + r() * 0.16, (wood === 2 ? 0.30 : wood ? 0.52 : 0.62) + r() * 0.12); treeMesh.setColorAt(i, col);
+    const sp = r();
+    let sx = s, sy = s, sz = s;
+    if (sp < 0.34) { sx *= 0.78; sz *= 0.78; sy *= 1.45; }
+    else if (sp < 0.62) { sx *= 1.35; sz *= 1.35; sy *= 0.72; }
+    sy *= 0.85 + r() * 0.45;
+    const big = 0.55 + r() * 1.15;
+    d.position.set(x, 0.2 + terrainHAt(x, y), -y); d.scale.set(sx * big, sy * big, sz * big); d.rotation.set((r() - 0.5) * 0.05, r() * 6.28, (r() - 0.5) * 0.05); d.updateMatrix(); treeMesh.setMatrixAt(i, d.matrix);
+    col.setHSL(0.20 + r() * 0.10, 0.13 + r() * 0.15, (wood === 2 ? 0.20 : wood ? 0.34 : 0.42) + r() * 0.14); treeMesh.setColorAt(i, col);
   });
   treeMesh.renderOrder = 7; treeMesh.castShadow = true; treeMesh.frustumCulled = false; treeMesh.count = Math.min(QUAL[quality].trees, list.length);
   treeMesh.userData.total = list.length; scene.add(treeMesh);
