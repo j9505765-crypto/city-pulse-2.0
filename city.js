@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.8';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.9';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -129,7 +129,7 @@ export function buildBuildings(list, onProgress, baseY) {
     }
     }
     // cheap parapet: flat rim strip at h+0.7 around the footprint, plus an outer face on bigger roofs
-    if (!gable && h <= 14 && ar >= 55 && ty !== 4) {
+    if (!gable && h <= 20 && ar >= 45 && ty !== 4) {
       const ph = gy + h + 0.7, pout = 0.18, inn = 0.4;
       const pcol = base.clone().multiplyScalar(shade * 0.8);
       for (let i = 0; i < m; i++) {
@@ -234,7 +234,7 @@ export function makeBuildingMaterial(U) {
           sc = pow(sc, vec3(0.9)); sc = (sc - 0.5) * 1.15 + 0.62;
           float sl = dot(sc, vec3(0.3, 0.59, 0.11));
           vec3 chroma = sc / max(sl, 0.05);
-          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.8 * roofM);
+          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.95 * roofM);
           float wl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.2 * wall * (1.0 - win));
           diffuseColor.rgb *= mix(1.0, 0.9, wall);
