@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.2';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.3';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -239,7 +239,10 @@ export function makeBuildingMaterial(U) {
           diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.2 * wall * (1.0 - win));
           diffuseColor.rgb *= mix(1.0, 0.9, wall);
         }
-      }`)
+      }
+      // Pale concrete roofs and walls were sitting near the top of the range and driving the brightest
+      // tenth to 200. A small albedo cut keeps the lit tenth around 180 without touching the shadow end.
+      diffuseColor.rgb *= 0.78;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += vec3(1.0, 0.76, 0.42) * win * step(0.42, fract(wh * 5.17)) * vLit * uNight * (0.9 + 0.5 * fract(wh * 9.7));
       totalEmissiveRadiance += scol * signB * uNight * 0.45;
