@@ -1,11 +1,11 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=4.12';
+import { createLivingCity } from './living_city.js?v=5.0';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom } from './city.js?v=4.12';
-import { createEnv, WEATHER } from './env.js?v=4.12';
-import { openGlobe, globeOpen } from './globe.js?v=4.12';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=4.12';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom } from './city.js?v=5.0';
+import { createEnv, WEATHER } from './env.js?v=5.0';
+import { openGlobe, globeOpen } from './globe.js?v=5.0';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=5.0';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -20,17 +20,17 @@ window.addEventListener('unhandledrejection', (e) => errors.push('rej:' + String
 const hash = new URLSearchParams(location.hash.slice(1));
 const isTouch = matchMedia('(pointer:coarse)').matches || innerWidth < 720;
 const QUAL = {
-  low: { pr: Math.min(devicePixelRatio, 1.25), cull: 3600, cars: 250, lights: 3500, trees: 3500, shadows: false, label: 'Low' },
-  med: { pr: Math.min(devicePixelRatio, 1.5), cull: 7500, cars: 650, lights: 9000, trees: 9000, shadows: true, label: 'Medium' },
-  high: { pr: Math.min(devicePixelRatio, 2), cull: 1e9, cars: 1100, lights: 16000, trees: 16000, shadows: true, label: 'High' },
+  low: { pr: Math.min(devicePixelRatio, 1.25), cull: 3600, cars: 250, lights: 3500, trees: 3500, shadows: true, shadowSize: 1024, label: 'Low' },
+  med: { pr: Math.min(devicePixelRatio, 1.5), cull: 7500, cars: 650, lights: 9000, trees: 9000, shadows: true, shadowSize: 2048, label: 'Medium' },
+  high: { pr: Math.min(devicePixelRatio, 2), cull: 1e9, cars: 1100, lights: 16000, trees: 16000, shadows: true, shadowSize: 4096, label: 'High' },
 };
 let quality = hash.get('q') || (isTouch ? 'med' : 'high');
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.setPixelRatio(QUAL[quality].pr);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.22;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 
 // ---------- post pass: night bloom + GTA-style colour grade (medium/high quality only) ----------
 const GradeShader = {
@@ -43,6 +43,8 @@ const GradeShader = {
     c += vec3(uWarm, uWarm * 0.45, -uWarm * 0.7);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(l), c, uSat);
+    // split tone: cool shadows, warm highlights. Reads as real daylight instead of an evenly lit model.
+    c *= mix(vec3(0.9, 0.96, 1.08), vec3(1.07, 1.01, 0.93), smoothstep(0.12, 0.72, l));
     vec2 q = vUv - 0.5;
     c *= 1.0 - uVig * dot(q, q) * (1.0 + uNight * 0.6);
     gl_FragColor = vec4(max(c, 0.0), 1.0);
@@ -149,21 +151,28 @@ async function load() {
   ground.renderOrder = -1; ground.position.y = 0; scene.add(ground);
   makeTerrain(groundMat);
   const flatMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
-  waterMat = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
+  // water: darker base, sky fresnel, sun glint from the Phong specular lobe and slow ripples. All procedural, no reflection data.
+  waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, depthWrite: false, shininess: 110, specular: new THREE.Color(0x93b8d6) });
   waterMat.userData.uTime = { value: 0 };
   waterMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = waterMat.userData.uTime;
+    sh.uniforms.uNight = U.night;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vWw;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uNight;\nvarying vec3 vWw;')
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       float w1 = sin(vWw.x * 0.11 + uTime * 0.9) * cos(vWw.z * 0.13 + uTime * 0.7);
       float w2 = sin(vWw.x * 0.031 - uTime * 0.5 + vWw.z * 0.041);
-      normal = normalize(normal + vec3(w1 * 0.055 + w2 * 0.05, 0.0, cos(vWw.x * 0.09 + uTime * 0.8) * 0.055 + w2 * 0.04));`)
+      float w3 = sin(vWw.x * 0.7 + uTime * 1.7) * cos(vWw.z * 0.62 - uTime * 1.3);
+      normal = normalize(normal + vec3(w1 * 0.05 + w2 * 0.045 + w3 * 0.018, 0.0, cos(vWw.x * 0.09 + uTime * 0.8) * 0.05 + w2 * 0.035 + w3 * 0.016));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= 0.93 + 0.07 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`);
+      diffuseColor.rgb *= 0.74 + 0.1 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
+      vec3 skyRef = mix(vec3(0.46, 0.60, 0.72), vec3(0.03, 0.05, 0.10), uNight);
+      totalEmissiveRadiance += skyRef * fres * 0.7;`);
   };
-  const addFlat = (geom, order, y = 0, mat) => { const m = new THREE.Mesh(geom, mat || flatMat()); m.renderOrder = order; m.position.y = y; m.frustumCulled = false; scene.add(m); return m; };
+  const addFlat = (geom, order, y = 0, mat) => { const m = new THREE.Mesh(geom, mat || flatMat()); m.renderOrder = order; m.position.y = y; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; };
   const LU = { 1: 0x86a878, 2: 0xa0c688, 3: 0xb9cd93, 4: 0xb8b0bb, 5: 0xc7bb9e };
   satFade.push(addFlat(flatPolys(DATA.lu.map(([k, f]) => ({ f, k })), 0, (i) => LU[i.k]), 1, 0.05));
   const WT = { 0: 0x8fb08f, 1: 0x4f8fb5, 2: 0xbccbd0 };
@@ -173,14 +182,26 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=4.12', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=5.0', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
   addFlat(buildLines(DATA.rail.map(([k, b, f]) => ({ f, k, b })), (i) => (i.k === 0 ? 4.2 : 3), () => 0x3b3a3c, () => 0), 4, 0.4);
   const roadChunks = buildRoads(DATA.r);
   const roadMat = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
-  for (const c of roadChunks) { const m = new THREE.Mesh(c.geom, roadMat); m.renderOrder = 5; scene.add(m); layers.roads.push({ m, cx: c.cx, cz: c.cz }); }
+  // asphalt grain so road surfaces stop reading as flat grey ribbons
+  roadMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRp = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+      varying vec3 vRp;
+      float rh21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float rvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(rh21(i), rh21(i+vec2(1,0)), f.x), mix(rh21(i+vec2(0,1)), rh21(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float rg = rvn(vRp.xz * 0.85) * 0.55 + rvn(vRp.xz * 3.1) * 0.45;
+      diffuseColor.rgb *= 0.88 + 0.24 * rg;`);
+  };
+  for (const c of roadChunks) { const m = new THREE.Mesh(c.geom, roadMat); m.renderOrder = 5; m.receiveShadow = true; scene.add(m); layers.roads.push({ m, cx: c.cx, cz: c.cz }); }
   window.__roadMat = roadMat;
 
   setProgress(50, 'Raising buildings');
@@ -213,7 +234,7 @@ async function load() {
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '4.12'; let dStat = 'off';
+  const BUILD = '5.0'; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
@@ -228,9 +249,9 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=4.12', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=5.0', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
-      const kit = await (await fetch('./roofkit.json?v=4.12')).json();
+      const kit = await (await fetch('./roofkit.json?v=5.0')).json();
       const geo = {};
       for (const [n, d] of Object.entries(kit)) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3)); g.setIndex(d.i); g.computeBoundingSphere(); geo[n] = g; }
       const vc = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -1249,7 +1270,7 @@ function applyQuality(q) {
   quality = q; const Q = QUAL[q]; renderer.setPixelRatio(Q.pr); renderer.setSize(innerWidth, innerHeight);
   if (cars) cars.count = Q.cars; if (livingCity) livingCity.setQuality(q); qSel.value = q;
   if (treeMesh) treeMesh.count = Math.min(Q.trees, treeMesh.userData.total);
-  env.st.shadows = Q.shadows;
+  env.st.shadows = Q.shadows; env.st.shadowSize = Q.shadowSize;
   if (q !== 'low') { buildComposer(); if (composer) composer.setSize(innerWidth, innerHeight); }
 }
 qSel.onchange = () => { autoQ = false; applyQuality(qSel.value); };
@@ -1293,7 +1314,7 @@ function loop() {
   }
 }
 
-window.__cp = { toast, fly, setMode, flyTo, env, camera, controls, errors, get tween() { return tween && { t: tween.t, dur: tween.dur, toP: tween.toP.toArray(), toT: tween.toT.toArray() }; }, snapTo: (px, py, pz, tx, ty, tz) => { tween = null; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); }, get mode() { return mode; }, get tags() { return tags; }, setQuality: applyQuality, get fps() { return fps; }, addTag, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, buildingChunks: layers.buildings.length, living: livingCity ? livingCity.stats() : null }), tagMode: (v) => { tagMode = v; } };
+window.__cp = { toast, fly, setMode, flyTo, env, camera, controls, renderer, scene, errors, get tween() { return tween && { t: tween.t, dur: tween.dur, toP: tween.toP.toArray(), toT: tween.toT.toArray() }; }, snapTo: (px, py, pz, tx, ty, tz) => { tween = null; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); }, get mode() { return mode; }, get tags() { return tags; }, setQuality: applyQuality, get fps() { return fps; }, addTag, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, buildingChunks: layers.buildings.length, living: livingCity ? livingCity.stats() : null }), tagMode: (v) => { tagMode = v; } };
 
 load().then(() => {
   $('#loading').classList.add('done');

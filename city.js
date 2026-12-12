@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=4.12';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.0';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -183,7 +183,7 @@ export function makeBuildingMaterial(U) {
       float win = wall * step(0.2, fx) * step(fx, 0.75) * step(0.3, fy) * step(fy, 0.8) * step(3.0, vWp.y);
       vec2 wid = vec2(floor(along / 3.2), floor(vWp.y / 3.3));
       float wh = fract(sin(dot(wid + floor(vWp.xz / 40.0), vec2(12.9898, 78.78))) * 43758.5453);
-      vec3 glass = mix(vec3(0.16, 0.17, 0.19), vec3(0.35, 0.45, 0.58), step(0.55, wh));
+      vec3 glass = mix(vec3(0.10, 0.11, 0.13), vec3(0.30, 0.40, 0.53), step(0.55, wh));
       glass *= 0.85 + 0.3 * fract(wh * 7.31);
       diffuseColor.rgb = mix(diffuseColor.rgb, glass, win * (1.0 - uNight) * (1.0 - uDetail));
       if (uDetail > 0.5 && wall > 0.5 && vWp.y > 3.3) {
@@ -199,7 +199,7 @@ export function makeBuildingMaterial(U) {
         diffuseColor.rgb = mix(wallc, mix(gl2, gl2 * 0.35, uNight), gm);
         win = gm;
       }
-      diffuseColor.rgb *= mix(1.0, mix(0.58, 1.0, smoothstep(0.0, 7.0, vWp.y)), wall);
+      diffuseColor.rgb *= mix(1.0, mix(0.46, 1.0, smoothstep(0.0, 9.0, vWp.y)), wall);
       // floor-slab shadow lines and low-frequency grime so walls stop reading flat
       float slab = wall * step(0.82, fy) * step(fy, 0.97) * step(3.0, vWp.y);
       diffuseColor.rgb *= 1.0 - 0.13 * slab;
@@ -233,7 +233,8 @@ export function makeBuildingMaterial(U) {
           vec3 chroma = sc / max(sl, 0.05);
           diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.92 + 0.16 * rn), 0.62 * roofM);
           float wl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.35 * wall * (1.0 - win));
+          diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.2 * wall * (1.0 - win));
+          diffuseColor.rgb *= mix(1.0, 0.9, wall);
         }
       }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -424,7 +425,7 @@ export function makeGroundMaterial() {
       float aoShade = 1.0;
       if (uAOOn > 0.5) {
         vec2 auv = vec2((vGp.x - uAOBox.x) / uAOBox.z, 1.0 - ((-vGp.z) - uAOBox.y) / uAOBox.w);
-        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.42 * texture2D(uAO, auv).r;
+        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.62 * texture2D(uAO, auv).r;
       }
       if (uTer > 0.5) {
         float hh = clamp(vGp.y / 140.0, 0.0, 1.0);
@@ -625,7 +626,7 @@ export function bakeAO(mat, B, win) {
     c.closePath(); c.fill();
   }
   const o = document.createElement('canvas'); o.width = w; o.height = h;
-  const oc = o.getContext('2d'); oc.filter = 'blur(2.2px)'; oc.drawImage(a, 0, 0);
+  const oc = o.getContext('2d'); oc.filter = 'blur(1.5px)'; oc.drawImage(a, 0, 0);
   const tex = new THREE.CanvasTexture(o); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   const u = mat.userData.sat; u.uAO.value = tex; u.uAOBox.value.set(win[0], win[1], win[2] - win[0], win[3] - win[1]); u.uAOOn.value = 1;
 }

@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { rng } from './city.js?v=4.12';
+import { rng } from './city.js?v=5.0';
 
 const C = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -13,9 +13,9 @@ const SKY = {
 const RAIN_GREY = C(0x8b95a0), MONSOON_GREY = C(0x4d5661);
 
 export const WEATHER = {
-  clear: { grey: 0, fog: 0.00015, rain: 0, sun: 1, wet: 0 },
-  rain: { grey: 0.6, fog: 0.00029, rain: 0.55, sun: 0.45, wet: 0.5 },
-  monsoon: { grey: 0.88, fog: 0.00042, rain: 1, sun: 0.22, wet: 1 },
+  clear: { grey: 0, fog: 0.00008, rain: 0, sun: 1, wet: 0 },
+  rain: { grey: 0.6, fog: 0.00019, rain: 0.55, sun: 0.45, wet: 0.5 },
+  monsoon: { grey: 0.88, fog: 0.0003, rain: 1, sun: 0.22, wet: 1 },
 };
 
 export function createEnv(scene, camera, U) {
@@ -68,8 +68,9 @@ export function createEnv(scene, camera, U) {
   const sun = new THREE.DirectionalLight(0xffffff, 2.0);
   const moon = new THREE.DirectionalLight(0x7f95ff, 0.0);
   sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera; sc.left = -520; sc.right = 520; sc.top = 520; sc.bottom = -520; sc.near = 50; sc.far = 6000;
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.2;
+  const sc = sun.shadow.camera; sc.left = -520; sc.right = 520; sc.top = 520; sc.bottom = -520; sc.near = 1; sc.far = 6000;
+  sun.shadow.bias = -0.00012; sun.shadow.normalBias = 0.5;
+  let lastR = 0, lastMap = 0;
   scene.add(hemi, sun, moon, sun.target);
   scene.fog = new THREE.FogExp2(0xb9d6e8, 0.0001);
 
@@ -135,13 +136,20 @@ export function createEnv(scene, camera, U) {
     scene.background = null;
 
     U.night.value = 1 - smooth(-0.12, 0.12, el);
-    const fp = st.focus || camera.position; sun.position.copy(fp).addScaledVector(sunDir, 2500); sun.target.position.copy(fp); sun.target.updateMatrixWorld();
-    sun.intensity = (0.15 + 2.3 * b) * W.sun * (el > -0.05 ? 1 : 0);
+    const fp = st.focus || camera.position;
+    // shadow frustum tracks the view so texels stay small where the camera is: sharp contact shadows up close,
+    // a wider box for overview shots, always centred on what is being looked at
+    const viewDist = camera.position.distanceTo(fp);
+    const R = Math.min(1100, Math.max(110, viewDist * 0.62));
+    if (Math.abs(R - lastR) > lastR * 0.12) { lastR = R; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.updateProjectionMatrix(); }
+    if (st.shadowSize && st.shadowSize !== lastMap) { lastMap = st.shadowSize; sun.shadow.mapSize.set(st.shadowSize, st.shadowSize); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    sun.position.copy(fp).addScaledVector(sunDir, 2500); sun.target.position.copy(fp); sun.target.updateMatrixWorld();
+    sun.intensity = (0.15 + 2.9 * b) * W.sun * (el > -0.05 ? 1 : 0);
     sun.castShadow = !!st.shadows && sun.intensity > 0.4;
     sun.color.setRGB(1, 0.62 + 0.38 * b, 0.4 + 0.6 * b);
     moon.position.copy(camera.position).addScaledVector(sunDir, -3000); moon.target = sun.target;
     moon.intensity = 0.35 * U.night.value * (1 - W.grey * 0.5);
-    hemi.intensity = 0.32 + 1.0 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
+    hemi.intensity = 0.14 + 0.62 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
     hemi.color.copy(top).lerp(C(0xffffff), 0.4);
     hemi.groundColor.copy(hor).multiplyScalar(0.45);
 
@@ -159,5 +167,5 @@ export function createEnv(scene, camera, U) {
     }
     return { el, sunDir, wet: st.wet };
   }
-  return { st, update, sunDir };
+  return { st, update, sunDir, sun, hemi };
 }
