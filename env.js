@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { rng } from './city.js?v=6.0';
+import { rng } from './city.js?v=6.1';
 
 const C = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -64,12 +64,12 @@ export function createEnv(scene, camera, U) {
     sp.userData = { ox: (cr() - 0.5) * 24000, oz: (cr() - 0.5) * 24000, y: 1700 + cr() * 1300, sp: 6 + cr() * 8 };
     scene.add(sp); clouds.push(sp);
   }
-  const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x8a7f6a, 0.9);
-  const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+  const hemi = new THREE.HemisphereLight(0xcddaea, 0x9c8f76, 0.42);
+  const sun = new THREE.DirectionalLight(0xffffff, 2.75);
   const moon = new THREE.DirectionalLight(0x7f95ff, 0.0);
-  sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera; sc.left = -520; sc.right = 520; sc.top = 520; sc.bottom = -520; sc.near = 1; sc.far = 6000;
-  sun.shadow.bias = -0.00012; sun.shadow.normalBias = 0.5;
+  sun.shadow.mapSize.set(4096, 4096);
+  const sc = sun.shadow.camera; sc.left = -340; sc.right = 340; sc.top = 340; sc.bottom = -340; sc.near = 1; sc.far = 6000;
+  sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.32;
   let lastR = 0, lastMap = 0;
   scene.add(hemi, sun, moon, sun.target);
   scene.fog = new THREE.FogExp2(0xb9d6e8, 0.0001);
@@ -154,12 +154,14 @@ export function createEnv(scene, camera, U) {
     if (Math.abs(R - lastR) > lastR * 0.12) { lastR = R; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.updateProjectionMatrix(); }
     if (st.shadowSize && st.shadowSize !== lastMap) { lastMap = st.shadowSize; sun.shadow.mapSize.set(st.shadowSize, st.shadowSize); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     sun.position.copy(fp).addScaledVector(sunDir, 2500); sun.target.position.copy(fp); sun.target.updateMatrixWorld();
-    sun.intensity = (0.15 + 2.6 * b) * W.sun * (el > -0.05 ? 1 : 0);
+    // Late afternoon: the sun has to dominate so a 21.7 deg elevation actually throws visible 2.5x shadows.
+    // The old curve left ambient at ~1.9 and the sun at ~1.1, so shadows only differed from lit ground by 1.3:1.
+    sun.intensity = (0.45 + 4.6 * b) * W.sun * (el > -0.05 ? 1 : 0);
     sun.castShadow = !!st.shadows && sun.intensity > 0.4;
-    sun.color.setRGB(1, 0.62 + 0.38 * b, 0.4 + 0.6 * b).multiply(new THREE.Color(1, 0.87, 0.70));
+    sun.color.setRGB(1, 0.74 + 0.26 * b, 0.56 + 0.44 * b).multiply(new THREE.Color(1, 0.95, 0.92));
     moon.position.copy(camera.position).addScaledVector(sunDir, -3000); moon.target = sun.target;
     moon.intensity = 0.35 * U.night.value * (1 - W.grey * 0.5);
-    hemi.intensity = 1.1 + 2.0 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
+    hemi.intensity = 0.52 + 0.80 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
     hemi.color.copy(top).lerp(C(0xffffff), 0.4);
     hemi.groundColor.copy(hor).multiplyScalar(0.45);
 

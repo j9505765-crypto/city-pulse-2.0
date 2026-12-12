@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.0';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.1';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -423,6 +423,7 @@ export function makeGroundMaterial() {
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float n = vn(vGp.xz * 0.0012) * 0.5 + vn(vGp.xz * 0.006) * 0.3 + vn(vGp.xz * 0.04) * 0.2;
+      float grain = vn(vGp.xz * 0.55) * 0.6 + vn(vGp.xz * 1.7) * 0.4; // breaks up the 10 m/px flatness at street scale
       diffuseColor.rgb *= 0.86 + 0.26 * n;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.02, 0.99, 0.93), smoothstep(0.55, 0.8, n));
       float aoShade = 1.0;
@@ -432,7 +433,7 @@ export function makeGroundMaterial() {
       }
       if (uTer > 0.5) {
         float hh = clamp(vGp.y / 140.0, 0.0, 1.0);
-        vec3 lo = vec3(0.55, 0.68, 0.42), mid = vec3(0.72, 0.62, 0.40), hi = vec3(0.93, 0.92, 0.90);
+        vec3 lo = vec3(0.68, 0.65, 0.52), mid = vec3(0.76, 0.66, 0.47), hi = vec3(0.93, 0.92, 0.90);
         vec3 tc = hh < 0.5 ? mix(lo, mid, hh * 2.0) : mix(mid, hi, (hh - 0.5) * 2.0);
         diffuseColor.rgb = tc * (0.92 + 0.16 * n);
       } else if (uOn > 0.5) {
@@ -441,15 +442,20 @@ export function makeGroundMaterial() {
         float ty = (1.0 - log(tan(radians(lat)) + 1.0 / cos(radians(lat))) / 3.14159265) * 0.5 * 16384.0;
         vec2 uv = vec2((tx - uTile.x) / uTile.z, 1.0 - (ty - uTile.y) / uTile.w);
         if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
-          vec3 s = texture2D(uSat, uv).rgb * vec3(1.07, 1.0, 0.9);
-          s = mix(vec3(dot(s, vec3(0.3, 0.59, 0.11))), s, 1.35);
-          float sl2 = dot(s, vec3(0.3, 0.59, 0.11));
-          float greenish = clamp((s.g - (s.r * 0.55 + s.b * 0.45)) * 5.0, 0.0, 1.0);
-          s = mix(s, vec3(sl2 * 1.06, sl2 * 1.0, sl2 * 0.84), greenish * 0.85);
-          s = pow(s, vec3(0.9)); s = (s - 0.5) * 1.2 + 0.6;
-          float g = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(vec3(g), s, 1.25);
+          // Sentinel-2 cloudless is a 10 m/px mosaic, so at street scale it is colour, not detail. Grade it in
+          // display space (the texture is sampled as display values) and only then convert to linear, because
+          // mixing display values straight into diffuseColor is what washed the ground out to flat sand.
+          vec3 s = texture2D(uSat, uv).rgb * vec3(1.03, 1.0, 0.97);
+          s = mix(vec3(dot(s, vec3(0.3, 0.59, 0.11))), s, 1.6);
+          s = clamp((s - 0.5) * 0.90 + 0.50, 0.0, 1.0) * 1.06;
+          // Sentinel 2016 paints every unpaved plot and verge saturated green; December ground here is dust,
+          // dry grass and grey paving, so green pixels are pulled toward warm khaki at similar luminance.
+          float gg = dot(s, vec3(0.3, 0.59, 0.11));
+          float grn = clamp((s.g - (s.r * 0.5 + s.b * 0.5)) * 6.0, 0.0, 1.0);
+          s = mix(s, vec3(gg * 1.05, gg * 1.0, gg * 0.94), grn * 0.5);
+          s = pow(clamp(s, 0.0, 1.0), vec3(2.2));
           float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(s, 0.0, 1.0) * (0.9 + 0.2 * n), 0.85 * edge);
+          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(s, 0.0, 1.0) * (0.86 + 0.2 * n) * (0.93 + 0.14 * grain), 0.9 * edge);
         }
       }
       if (uCreekOn > 0.5 && uOn < 0.5) {
@@ -481,7 +487,10 @@ export function loadSatellite(mat, origin, win, K, done) {
   const cx = cv.getContext('2d'); let left = nx * ny, ok = 0;
   const fin = () => {
     if (--left > 0 || ok < nx * ny * 0.6) return;
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    // Sample the stitched imagery in display space: the colour grading below was written for 0-1 sRGB values.
+    // Declaring the texture sRGB made texture2D return linear values (~0.03-0.13), which the pow/contrast curve
+    // then crushed into a flat olive wash with no visible imagery detail.
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.LinearSRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     const u = mat.userData.sat; u.uSat.value = tex; u.uTile.value.set(x0, y0, nx, ny); u.uOrg.value.set(origin[1], origin[0]); u.uK.value.set(K[0], K[1]); u.uOn.value = 1;
     if (done) done();
   };
