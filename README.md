@@ -2,7 +2,8 @@
 
 A live, Google Earth-style 3D digital twin of **Bhayander East and West** (Mira-Bhayander, Maharashtra, India) that runs in any modern browser. No build step, no API keys, no server.
 
-**Live site:** https://jiteshoffice1234-star.github.io/city-pulse/
+**Live site:** https://j9505765-crypto.github.io/city-pulse-2.0/  (this repo, build 5.1)
+**Original repo:** https://github.com/jiteshoffice1234-star/city-pulse
 **Accuracy report:** [ACCURACY.md](ACCURACY.md)  
 **Living City asset shortlist:** [LIVING_CITY_ASSETS.md](LIVING_CITY_ASSETS.md)  
 **Train model generator:** [blender_western_suburban_rake.py](blender_western_suburban_rake.py)  
@@ -65,6 +66,21 @@ measured.
 4. GitHub Pages serves the repo root. Verify the live URL after each change.
 
 Branches: `main` is live. `dev` is for development. `backup-v3.3` is a rollback baseline pinned at the v3.3 build.
+
+
+## Build 5.1 realism pass (2026-12-12)
+
+Changes, all renderer-side; no new data, no paid services, no API keys:
+
+- **Shadows**: PCF soft shadows, shadow frustum that follows the view (0.1-1.1 km box, so texels stay small where the camera is), 1024/2048/4096 maps by quality, tuned bias. Buildings, trees, props and station roofs now cast; ground, roads, land-use, water and terrain receive. Low quality got cheap shadows instead of none.
+- **Sun and ambient**: stronger directional sun, lower hemisphere fill, so shadowed faces and cast shadows actually read. Exposure 1.22 to 1.08.
+- **Haze**: fog density roughly halved, so distance fades instead of washing the whole city grey.
+- **Colour grade**: cool shadows, warm highlights (split tone) in the existing grade pass.
+- **Water**: creek, sea and rivers now use a Phong surface with sky-fresnel reflection, sun glint and three ripple bands, instead of flat vertex colour.
+- **Roads**: procedural asphalt grain.
+- **Contact shading**: baked building-footprint AO is stronger and sharper; wall bases darken over the first 9 m; roofs take more of the Sentinel-2 colour under them, with per-building tone variation.
+
+Still not photo-real, and cannot be on free data: the ground is a 2016 Sentinel-2 mosaic at about 10 m per pixel, building heights are partly floor-count estimates, and there is no photogrammetric mesh (Google's is paid).
 
 ## Known limitations
 

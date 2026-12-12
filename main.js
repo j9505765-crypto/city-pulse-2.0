@@ -234,7 +234,7 @@ async function load() {
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '5.0'; let dStat = 'off';
+  const BUILD = '5.1'; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
