@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.9';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.0';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -201,7 +201,7 @@ export function makeBuildingMaterial(U) {
         diffuseColor.rgb = mix(wallc, mix(gl2, gl2 * 0.35, uNight), gm);
         win = gm;
       }
-      diffuseColor.rgb *= mix(1.0, mix(0.66, 1.0, smoothstep(0.0, 9.0, vWp.y)), wall);
+      diffuseColor.rgb *= mix(1.0, mix(0.52, 1.0, smoothstep(0.0, 2.5, vWp.y)), wall);
       // floor-slab shadow lines and low-frequency grime so walls stop reading flat
       float slab = wall * step(0.82, fy) * step(fy, 0.97) * step(3.0, vWp.y);
       diffuseColor.rgb *= 1.0 - 0.13 * slab;
@@ -424,11 +424,11 @@ export function makeGroundMaterial() {
       .replace('#include <color_fragment>', `#include <color_fragment>
       float n = vn(vGp.xz * 0.0012) * 0.5 + vn(vGp.xz * 0.006) * 0.3 + vn(vGp.xz * 0.04) * 0.2;
       diffuseColor.rgb *= 0.86 + 0.26 * n;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 1.0, 0.82), smoothstep(0.55, 0.8, n));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.02, 0.99, 0.93), smoothstep(0.55, 0.8, n));
       float aoShade = 1.0;
       if (uAOOn > 0.5) {
         vec2 auv = vec2((vGp.x - uAOBox.x) / uAOBox.z, 1.0 - ((-vGp.z) - uAOBox.y) / uAOBox.w);
-        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.4 * texture2D(uAO, auv).r;
+        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.55 * texture2D(uAO, auv).r;
       }
       if (uTer > 0.5) {
         float hh = clamp(vGp.y / 140.0, 0.0, 1.0);
@@ -443,6 +443,9 @@ export function makeGroundMaterial() {
         if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
           vec3 s = texture2D(uSat, uv).rgb * vec3(1.07, 1.0, 0.9);
           s = mix(vec3(dot(s, vec3(0.3, 0.59, 0.11))), s, 1.35);
+          float sl2 = dot(s, vec3(0.3, 0.59, 0.11));
+          float greenish = clamp((s.g - (s.r * 0.55 + s.b * 0.45)) * 5.0, 0.0, 1.0);
+          s = mix(s, vec3(sl2 * 1.06, sl2 * 1.0, sl2 * 0.84), greenish * 0.85);
           s = pow(s, vec3(0.9)); s = (s - 0.5) * 1.2 + 0.6;
           float g = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(vec3(g), s, 1.25);
           float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
@@ -630,7 +633,7 @@ export function bakeAO(mat, B, win) {
     c.closePath(); c.fill();
   }
   const o = document.createElement('canvas'); o.width = w; o.height = h;
-  const oc = o.getContext('2d'); oc.filter = 'blur(1.5px)'; oc.drawImage(a, 0, 0);
+  const oc = o.getContext('2d'); oc.filter = 'blur(1px)'; oc.drawImage(a, 0, 0);
   const tex = new THREE.CanvasTexture(o); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   const u = mat.userData.sat; u.uAO.value = tex; u.uAOBox.value.set(win[0], win[1], win[2] - win[0], win[3] - win[1]); u.uAOOn.value = 1;
 }

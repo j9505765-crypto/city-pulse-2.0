@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { rng } from './city.js?v=5.9';
+import { rng } from './city.js?v=6.0';
 
 const C = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -105,9 +105,19 @@ export function createEnv(scene, camera, U) {
 
   function update(dt, clock) {
     const W = WEATHER[st.weather];
-    const ang = ((st.t - 6) / 24) * Math.PI * 2; // 6am sunrise, 18 sunset
-    const el = Math.sin(ang);
-    sunDir.set(Math.cos(ang) * 0.85, el, -0.45 + Math.cos(ang) * 0.15).normalize();
+    // Real solar geometry for Bhayandar (19.29 N, 72.85 E) instead of a hand-drawn arc.
+    // IST is UTC+5:30 on the 82.5 E meridian, so local solar time runs about 38 minutes behind the clock here.
+    const solarTime = st.t - (82.5 - 72.85) / 15;
+    const H = ((solarTime - 12) * 15) * Math.PI / 180;
+    const LATR = 19.29 * Math.PI / 180, DECR = (st.dec === undefined ? -23.1 : st.dec) * Math.PI / 180;
+    const sinAlt = Math.sin(LATR) * Math.sin(DECR) + Math.cos(LATR) * Math.cos(DECR) * Math.cos(H);
+    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+    const cosAz = (Math.sin(DECR) - sinAlt * Math.sin(LATR)) / Math.max(1e-6, Math.cos(alt) * Math.cos(LATR));
+    let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
+    if (H > 0) az = Math.PI * 2 - az; // afternoon sun is on the western half of the sky
+    const el = sinAlt;
+    sunDir.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)).normalize();
+    st.sunAlt = alt * 180 / Math.PI; st.sunAz = az * 180 / Math.PI;
     const a = smooth(-0.18, 0.03, el), b = smooth(0.03, 0.45, el);
     const mix3 = (k) => { tmpA.copy(SKY.night[k]).lerp(SKY.dusk[k], a); return tmpA.lerp(SKY.day[k], b); };
     const top = mix3('top').clone(), hor = mix3('hor').clone(), fog = mix3('fog').clone();

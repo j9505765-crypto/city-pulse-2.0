@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=5.9';
+import { createLivingCity } from './living_city.js?v=6.0';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom } from './city.js?v=5.9';
-import { createEnv, WEATHER } from './env.js?v=5.9';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=5.9';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom } from './city.js?v=6.0';
+import { createEnv, WEATHER } from './env.js?v=6.0';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.0';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -144,8 +144,8 @@ async function load() {
 
   const groundMat = makeGroundMaterial();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), groundMat);
-  const satFade = []; layerRefs = { groundMat, satFade };
-  loadSatellite(groundMat, DATA.origin, DATA.win, geoScale(), () => { satFade.forEach((mm, ix) => { mm.material.transparent = true; mm.material.opacity = ix >= 1 ? 0 : 0.32; mm.visible = ix < 1; mm.material.needsUpdate = true; }); });
+  const satFade = []; layerRefs = { groundMat, satFade }; window.__satFade = satFade;
+  loadSatellite(groundMat, DATA.origin, DATA.win, geoScale(), () => { satFade.forEach((mm, ix) => { mm.material.transparent = true; mm.material.opacity = ix >= 1 ? 0 : 0.10; mm.visible = ix < 1; mm.material.needsUpdate = true; }); });
   ground.receiveShadow = true;
   ground.renderOrder = -1; ground.position.y = 0; scene.add(ground);
   makeTerrain(groundMat);
@@ -172,16 +172,16 @@ async function load() {
       totalEmissiveRadiance += skyRef * fres * 0.7;`);
   };
   const addFlat = (geom, order, y = 0, mat) => { const m = new THREE.Mesh(geom, mat || flatMat()); m.renderOrder = order; m.position.y = y; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; };
-  const LU = { 1: 0x86a878, 2: 0xa0c688, 3: 0xb9cd93, 4: 0xb8b0bb, 5: 0xc7bb9e };
+  const LU = { 1: 0xa49c82, 2: 0xb3ac92, 3: 0xc2b99c, 4: 0xb8b0bb, 5: 0xc7bb9e };
   satFade.push(addFlat(flatPolys(DATA.lu.map(([k, f]) => ({ f, k })), 0, (i) => LU[i.k]), 1, 0.05));
-  const WT = { 0: 0x8fb08f, 1: 0x5d8c8a, 2: 0xc3cbc4 };
+  const WT = { 0: 0x9c9a80, 1: 0x5d8c8a, 2: 0xc3c0b4 };
   satFade.push(addFlat(flatPolys(DATA.w.filter((w) => w[0] !== 1).map(([k, f]) => ({ f, k })), 0, (i) => WT[i.k]), 2, 0.1));
   addFlat(flatPolys(DATA.w.filter((w) => w[0] === 1).map(([k, f]) => ({ f, k })), 0, (i) => WT[i.k]), 2, 0.1, waterMat);
   addFlat(flatPolys(DATA.sea.map((f) => ({ f, k: 0 })), 0, () => 0x54807e), 2, 0.12, waterMat);
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=5.9', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=6.0', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -239,7 +239,7 @@ async function load() {
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '5.9'; let dStat = 'off';
+  const BUILD = '6.0'; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
@@ -254,9 +254,9 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=5.9', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.0', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
-      const kit = await (await fetch('./roofkit.json?v=5.9')).json();
+      const kit = await (await fetch('./roofkit.json?v=6.0')).json();
       const geo = {};
       for (const [n, d] of Object.entries(kit)) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3)); g.setIndex(d.i); g.computeBoundingSphere(); geo[n] = g; }
       const vc = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -974,7 +974,7 @@ $('#layerbtn').onclick = () => {
   const u = layerRefs.groundMat.userData.sat;
   u.uOn.value = satOn && u.uSat.value ? 1 : 0;
   u.uTer.value = terOn ? 1 : 0;
-  layerRefs.satFade.forEach((mm, ix) => { mm.material.transparent = true; mm.material.opacity = satOn ? (ix >= 1 ? 0 : 0.32) : 1; mm.visible = !(satOn && ix >= 1); mm.material.needsUpdate = true; });
+  layerRefs.satFade.forEach((mm, ix) => { mm.material.transparent = true; mm.material.opacity = satOn ? (ix >= 1 ? 0 : 0.10) : 1; mm.visible = !(satOn && ix >= 1); mm.material.needsUpdate = true; });
   $('#layerbtn').textContent = ['Map', 'Terrain', 'Satellite'][layerMode];
   toast(['Satellite ground', 'Clean map style', 'Terrain elevation tint'][layerMode]);
 };
