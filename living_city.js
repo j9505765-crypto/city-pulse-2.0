@@ -44,7 +44,7 @@ export function createLivingCity({ THREE, scene, DATA, BUSSTOPS = [], isTouch = 
     g.position.set(z.x+(k?13:-13),0,-(z.y+9));g.rotation.y=k?Math.PI:0;benchGroup.add(g);
   }
   scene.add(benchGroup);
-  const npcCount=isTouch?180:420, npc=[], zonePathCache=new Map();
+  const npcCount=isTouch?250:460, npc=[], zonePathCache=new Map();
   const stationZones=crowdZones.filter(z=>z.kind==='station'), marketZones=crowdZones.filter(z=>['marketplace','mall','cinema','cafe','hotel'].includes(z.kind));
   const skin=[0x9b684d,0xb77e5c,0xd09a75,0x81543e,0xe0b18d];
   const shirts=[0x2364aa,0xd64a3c,0x3c8658,0xe0b83f,0xede7dc,0x7b4c99,0x283846,0xd18b52,0x4e8791,0x9a4d58];
@@ -279,8 +279,36 @@ export function createLivingCity({ THREE, scene, DATA, BUSSTOPS = [], isTouch = 
     // Boarding crowd: station pedestrians cluster at platforms during dwell, then disperse after departure.
     platformPeople.forEach((n,i)=>{const tr=trains[i%Math.max(1,activeTrainCount)];if(!tr||!stops.length||n.riding)return;const st=stops.filter(s=>s.p===tr.p).sort((a,b)=>Math.abs(a.s-tr.s)-Math.abs(b.s-tr.s))[0];if(!st)return;const q=at(st.p,st.s+((i%5)-2)*5);if(tr.stopTimer>0){n.x+=(q.x-n.x)*Math.min(1,dt*.45);n.y+=(q.y+14-n.y)*Math.min(1,dt*.45);n.boardTimer=(n.boardTimer||0)+dt;if(n.boardTimer>6){n.riding=true;n.rideTrain=tr;n.rideCoach=i%12;n.rideSide=(i%2?0.45:-0.45);n.rideTime=0;n.boardTimer=0;}} });
   }
-  function setQuality(q='high'){const cfg={low:{people:Math.min(npcCount,isTouch?55:85),animals:Math.min(animalN,8),vehicles:Math.min(vehicleN,18),trains:2},med:{people:Math.min(npcCount,isTouch?95:160),animals:Math.min(animalN,16),vehicles:Math.min(vehicleN,42),trains:Math.min(4,trains.length)},high:{people:npcCount,animals:animalN,vehicles:vehicleN,trains:trains.length}}[q]||{people:npcCount,animals:animalN,vehicles:vehicleN,trains:trains.length};bodies.count=heads.count=legsA.count=legsB.count=armsA.count=armsB.count=hair.count=cfg.people;eyes.count=pupils.count=cfg.people*2;animalMesh.count=animalHeads.count=animalTails.count=cfg.animals;animalLegs.count=cfg.animals*4;animalEars.count=cfg.animals*2;carMesh.count=cabMesh.count=autoMesh.count=busMesh.count=truckMesh.count=busWindows.count=autoWindows.count=cfg.vehicles;roadWheels.count=cfg.vehicles*6;activeTrainCount=Math.min(cfg.trains,trains.length,detailedTrainAvailable?detailedRakes.length:trains.length);trainBodies.count=trainRoofs.count=activeTrainCount*12;trainLowerWalls.count=trainUpperWalls.count=activeTrainCount*24;trainWindows.count=activeTrainCount*144;trainSeats.count=activeTrainCount*96;trainDoors.count=activeTrainCount*48;trainGlow.count=activeTrainCount*12;trainWheels.count=activeTrainCount*48;riderBodyMesh.count=riderHeadMesh.count=activeTrainCount*144;}
+  let lastQ = 'high', hourFactor = 1;
+  // Bhayandar is a commuter station: heavy 06-11 and 17-21:30, quiet mid-afternoon, near empty at night.
+  function hourWeight(h) {
+    if (h < 5.5) return 0.22;
+    if (h < 6.5) return 0.45;
+    if (h < 11) return 1.0;
+    if (h < 16) return 0.6;
+    if (h < 21.5) return 1.0;
+    if (h < 23) return 0.5;
+    return 0.28;
+  }
+  function setHour(h) {
+    const w = hourWeight(((h % 24) + 24) % 24);
+    if (Math.abs(w - hourFactor) < 0.06) return;
+    hourFactor = w;
+    applyCounts();
+  }
+  function applyCounts() {
+    const q = lastQ;
+    const cfg = ({low:{people:Math.min(npcCount,isTouch?55:85),animals:Math.min(animalN,8),vehicles:Math.min(vehicleN,18),trains:2},med:{people:Math.min(npcCount,isTouch?110:190),animals:Math.min(animalN,16),vehicles:Math.min(vehicleN,42),trains:Math.min(4,trains.length)},high:{people:npcCount,animals:animalN,vehicles:vehicleN,trains:trains.length}}[q]||{people:npcCount,animals:animalN,vehicles:vehicleN,trains:trains.length});
+    const people = Math.max(6, Math.round(cfg.people * hourFactor));
+    const animals = Math.max(2, Math.round(cfg.animals * (0.5 + 0.5 * hourFactor)));
+    const vehicles = Math.max(4, Math.round(cfg.vehicles * hourFactor));
+    bodies.count=heads.count=legsA.count=legsB.count=armsA.count=armsB.count=hair.count=people;eyes.count=pupils.count=people*2;
+    animalMesh.count=animalHeads.count=animalTails.count=animals;animalLegs.count=animals*4;animalEars.count=animals*2;
+    carMesh.count=cabMesh.count=autoMesh.count=busMesh.count=truckMesh.count=busWindows.count=autoWindows.count=vehicles;roadWheels.count=vehicles*6;
+    activeTrainCount=Math.min(cfg.trains,trains.length,detailedTrainAvailable?detailedRakes.length:trains.length);trainBodies.count=trainRoofs.count=activeTrainCount*12;trainLowerWalls.count=trainUpperWalls.count=activeTrainCount*24;trainWindows.count=activeTrainCount*144;trainSeats.count=activeTrainCount*96;trainDoors.count=activeTrainCount*48;trainGlow.count=activeTrainCount*12;trainWheels.count=activeTrainCount*48;riderBodyMesh.count=riderHeadMesh.count=activeTrainCount*144;
+  }
+  function setQuality(q='high'){ lastQ = q; applyCounts(); }
   setQuality(isTouch?'med':'high');
   function setVisible(visible){layerVisible=visible;for(const o of [benchGroup,bodies,heads,eyes,pupils,legsA,legsB,armsA,armsB,hair,animalMesh,animalHeads,animalLegs,animalEars,animalTails,carMesh,cabMesh,autoMesh,busMesh,truckMesh,busWindows,autoWindows,roadWheels,...passengerMeshes])o.visible=visible;for(const o of trainRenderMeshes)o.visible=visible&&!detailedTrainAvailable;for(const a of [...humanActors,...animalActors,...vehicleActors])a.model.visible=visible;for(const a of detailedRakes)a.model.visible=visible;}
-  return {update,setQuality,setVisible,stats:()=>({pedestrians:bodies.count,animals:animalMesh.count,vehicles:carMesh.count,trains:activeTrainCount,stops:stops.length,detailedTrain:detailedTrainAvailable,animatedHumans:humanActors.length,animatedAnimals:animalActors.length,detailedVehicles:vehicleActors.length})};
+  return {update,setQuality,setHour,setVisible,stats:()=>({pedestrians:bodies.count,animals:animalMesh.count,vehicles:carMesh.count,trains:activeTrainCount,stops:stops.length,detailedTrain:detailedTrainAvailable,animatedHumans:humanActors.length,animatedAnimals:animalActors.length,detailedVehicles:vehicleActors.length})};
 }
