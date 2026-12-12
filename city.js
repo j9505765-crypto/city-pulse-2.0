@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.5';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.6';
 
 export const CH = 500; // chunk size in metres
 // these are the roof/type palettes; 2 and 3 were cold blue-greys, which is where the frame's blue cast came from
@@ -253,7 +253,7 @@ export function makeBuildingMaterial(U) {
           sc = pow(sc, vec3(0.9)); sc = (sc - 0.5) * 1.15 + 0.62;
           float sl = dot(sc, vec3(0.3, 0.59, 0.11));
           vec3 chroma = sc / max(sl, 0.05);
-          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.95 * roofM);
+          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.45 * roofM);
           float wl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.2 * wall * (1.0 - win));
           diffuseColor.rgb *= mix(1.0, 0.9, wall);

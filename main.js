@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=7.5';
+import { createLivingCity } from './living_city.js?v=7.6';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.5';
-import { createEnv, WEATHER } from './env.js?v=7.5';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.5';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.6';
+import { createEnv, WEATHER } from './env.js?v=7.6';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.6';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -135,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '7.5';
+const BUILDID = '7.6';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -156,6 +156,12 @@ async function load() {
     idbSet(dkey, DATA);
   }
   geoSetOrigin(DATA.origin[0], DATA.origin[1]); // the one geographic anchor for the whole app
+  // Put the camera where the app opens as soon as the data is in, not at the end of the build. Otherwise the
+  // first seconds render from the default camera and he sees a grey void instead of the town coming up.
+  {
+    const sp = DATA.pois.find((p) => p[0] === 'Bhayandar');
+    if (sp) { camera.position.set(sp[2] + 105, 235, -sp[3] + 245); controls.target.set(sp[2], 6, -sp[3]); controls.update(); }
+  }
   try { TERR = { nx: 399, nz: 373, step: 24, x0: DATA.win[0], y0: DATA.win[1], data: new Int16Array(await (await fetch('./terrain.bin')).arrayBuffer()) }; } catch (e) { TERR = null; }
   try { RNAMES = await (await fetch('./roadnames.json')).json(); } catch (e) { RNAMES = []; }
   try { XINGS = await (await fetch('./crossings.json')).json(); } catch (e) { XINGS = []; }
@@ -197,7 +203,7 @@ async function load() {
       // two more scales at unrelated frequencies and angles, so the ripples stop banding into stripes
       float w4 = sin((vWw.x * 0.62 + vWw.z * 0.41) * 0.83 + uTime * 1.15);
       float w5 = sin((vWw.x * -0.27 + vWw.z * 0.83) * 1.37 - uTime * 0.83);
-      normal = normalize(normal + vec3(w1 * 0.075 + w2 * 0.090 + w3 * 0.045 + w4 * 0.038, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.075 + w2 * 0.080 + w3 * 0.040 + w5 * 0.038));`)
+      normal = normalize(normal + vec3(w1 * 0.030 + w2 * 0.036 + w3 * 0.018 + w4 * 0.015, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.030 + w2 * 0.032 + w3 * 0.016 + w5 * 0.015));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 0.86 + 0.08 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -232,7 +238,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=7.5', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.6', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -335,7 +341,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.5', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.6', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
