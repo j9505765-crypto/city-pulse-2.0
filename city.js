@@ -1,12 +1,12 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.3';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.4';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
-const PAL = [0xe8dcc0, 0xd9c7a3, 0xcfd8dc, 0xe9c9c1, 0xc9d6c3, 0xbfc7d9, 0xe0b98f, 0xd7d2cb, 0xf0e6d2, 0xb9a99a, 0xdcae9a, 0xa9bcc9];
+const PAL = [0xe0c9a0, 0xd8bf95, 0xe8d3b4, 0xdcae9a, 0xcfa88a, 0xd9b8a0, 0xc9a888, 0xbfae94, 0xe4d6bd, 0xcdb79c, 0xd7a48e, 0xb8a68e];
 // west (older) streets lean warm cream/ochre/pink; east (newer) leans cool pastel
-const PAL_W = [0xe8dcc0, 0xd9c7a3, 0xe9c9c1, 0xe0b98f, 0xf0e6d2, 0xb9a99a, 0xdcae9a, 0xd9b8a0, 0xead0b0];
-const PAL_E = [0xcfd8dc, 0xc9d6c3, 0xbfc7d9, 0xd7d2cb, 0xf0e6d2, 0xa9bcc9, 0xdfe4d8, 0xc4d2c0];
+const PAL_W = [0xdcc49b, 0xd2b48c, 0xe0c3a4, 0xd9a894, 0xc9a37f, 0xd6b096, 0xbf9a76, 0xcdb08a, 0xdcae9a, 0xc4a58a];
+const PAL_E = [0xd8c8a8, 0xc9b79a, 0xdcc9b0, 0xb9a892, 0xcfbfa4, 0xc0b39c, 0xd2bda0, 0xb0a48f];
 
 // small deterministic PRNG so the city looks the same on every load
 export function rng(seed) {
@@ -38,12 +38,16 @@ export function buildBuildings(list, onProgress, baseY) {
   const chunks = new Map();
   const rand = rng(1234);
   for (let bi = 0; bi < list.length; bi++) {
-    const [h, known, flat, ty] = list[bi];
+    const [h0, known, flat, ty] = list[bi];
     const n = flat.length / 2;
     if (n < 3) continue;
     let cx = 0, cy = 0;
     for (let i = 0; i < flat.length; i += 2) { cx += flat[i]; cy += flat[i + 1]; }
     cx /= n; cy /= n;
+    // per-building height variation: the source gives one height per footprint and a real roofline breaks
+    // up, so each building gets a deterministic 0.82 to 1.28 multiplier. Generated, not surveyed.
+    const hMul = 0.82 + ((Math.sin(cx * 0.073 + cy * 0.041) * 0.5 + 0.5) * 0.46);
+    const h = h0 * hMul;
     // sit the footprint on the terrain instead of at y=0, so buildings on the hills are not buried
     const gy = baseY ? baseY(cx, cy) : 0;
     const key = Math.floor(cx / CH) + ',' + Math.floor(cy / CH);
@@ -53,7 +57,7 @@ export function buildBuildings(list, onProgress, baseY) {
     const base = new THREE.Color(pal[Math.floor(rand() * pal.length)]);
     // taller buildings drift toward concrete grey/blue
     const tall = Math.min(1, Math.max(0, (h - 15) / 40));
-    base.lerp(new THREE.Color(0xaab3bd), tall * 0.6);
+    base.lerp(new THREE.Color(0xb0a89a), tall * 0.45);
     if (ty === 2) base.set(TCOL[2][Math.floor(rand() * TCOL[2].length)]);
     else if (ty === 3) base.set(TCOL[3][Math.floor(rand() * TCOL[3].length)]);
     else if (ty === 4) base.set(TCOL[4][Math.floor(rand() * TCOL[4].length)]);
@@ -82,7 +86,7 @@ export function buildBuildings(list, onProgress, baseY) {
     if (h < 7 && ar < 110 && ty !== 4) {
       const rr = rand();
       roof = new THREE.Color(rr < 0.34 ? 0x9b4f38 : rr < 0.5 ? 0x3f6ea8 : rr < 0.7 ? 0x8d9296 : rr < 0.85 ? 0xb29a84 : 0x6f7a6a).multiplyScalar(0.85 + rand() * 0.25);
-    } else if (h >= 7) roof = new THREE.Color(0x8f9497).lerp(base, 0.25).multiplyScalar(0.85 + rand() * 0.2);
+    } else if (h >= 7) roof = new THREE.Color(0x9a948a).lerp(base, 0.55).multiplyScalar(0.8 + rand() * 0.3);
     if (gable) {
       // sloped tile roof: triangular prism over the footprint's oriented bounding box
       let bx = 1, by = 0, bl = 0;
@@ -222,6 +226,18 @@ export function makeBuildingMaterial(U) {
       float rn = fract(sin(dot(floor(vWp.xz * 1.7), vec2(12.9898, 78.78))) * 43758.5453);
       float rn2 = fract(sin(dot(floor(vWp.xz * 0.31), vec2(26.651, 14.113))) * 24634.6345);
       diffuseColor.rgb *= mix(1.0, 0.84 + 0.1 * rn + 0.12 * rn2, roofM);
+      // roof surface detail: concrete screed patches, weathering streaks and a per-slab tint, so a roof
+      // stops being one flat slab of colour when the camera looks straight down at it
+      if (roofM > 0.5) {
+        float rp1 = fract(sin(dot(floor(vWp.xz * 1.6), vec2(12.9898, 78.78))) * 43758.5453);
+        float rp2 = fract(sin(dot(floor(vWp.xz * 5.3), vec2(26.651, 14.113))) * 24634.6345);
+        float rp3 = fract(sin(dot(floor(vWp.xz * 0.42), vec2(41.7, 9.13))) * 15731.743);
+        diffuseColor.rgb *= 1.0 + (rp1 - 0.5) * 0.26 + (rp2 - 0.5) * 0.16;
+        diffuseColor.rgb *= mix(1.0, 0.86 + 0.28 * rp3, 0.8);
+        // damp streaks and staining near one edge, which is what every flat roof here actually looks like
+        float streak = smoothstep(0.55, 0.95, fract(vWp.x * 0.11 + vWp.z * 0.07 + rp3 * 3.0));
+        diffuseColor.rgb *= 1.0 - 0.12 * streak;
+      }
       // real colour from the Sentinel-2 imagery under each building: roofs take it strongly, walls only a hint
       if (uOn > 0.5 && uTer < 0.5) {
         float slon = uOrg.x + vWp.x / uK.x; float slat = uOrg.y - vWp.z / uK.y;
@@ -234,7 +250,7 @@ export function makeBuildingMaterial(U) {
           sc = pow(sc, vec3(0.9)); sc = (sc - 0.5) * 1.15 + 0.62;
           float sl = dot(sc, vec3(0.3, 0.59, 0.11));
           vec3 chroma = sc / max(sl, 0.05);
-          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.95 * roofM);
+          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.45 * roofM);
           float wl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.2 * wall * (1.0 - win));
           diffuseColor.rgb *= mix(1.0, 0.9, wall);
