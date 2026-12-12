@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=8.0';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=8.1';
 
 export const CH = 500; // chunk size in metres
 // these are the roof/type palettes; 2 and 3 were cold blue-greys, which is where the frame's blue cast came from
@@ -372,7 +372,7 @@ function dashInto(o, flat, w, y, color, dash, gap) {
 }
 
 export const ROAD_W = [18, 15, 12, 9.5, 6.5, 3.8, 1.8];
-export const ROAD_C = [0x6d727e, 0x747a85, 0x7d828e, 0x888e97, 0x9aa0a8, 0xacb2b9, 0xc9bea8];
+export const ROAD_C = [0x5f5e5a, 0x64625e, 0x696762, 0x716f69, 0x7c7972, 0x88857d, 0xc9bea8];
 
 export function buildRoads(roads) {
   const chunks = new Map();
