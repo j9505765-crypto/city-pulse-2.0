@@ -1,8 +1,9 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.4';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.5';
 
 export const CH = 500; // chunk size in metres
-const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
+// these are the roof/type palettes; 2 and 3 were cold blue-greys, which is where the frame's blue cast came from
+const TCOL = { 2: [0xcfc0a4, 0xd6c9ae, 0xc2b298], 3: [0xbfb29a, 0xc6b9a0, 0xb3a68e], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
 const PAL = [0xe0c9a0, 0xd8bf95, 0xe8d3b4, 0xdcae9a, 0xcfa88a, 0xd9b8a0, 0xc9a888, 0xbfae94, 0xe4d6bd, 0xcdb79c, 0xd7a48e, 0xb8a68e];
 // west (older) streets lean warm cream/ochre/pink; east (newer) leans cool pastel
 const PAL_W = [0xdcc49b, 0xd2b48c, 0xe0c3a4, 0xd9a894, 0xc9a37f, 0xd6b096, 0xbf9a76, 0xcdb08a, 0xdcae9a, 0xc4a58a];
@@ -85,7 +86,9 @@ export function buildBuildings(list, onProgress, baseY) {
     const gable = h < 7 && ar < 110 && ar >= 25 && ty !== 4 && rand() < 0.45;
     if (h < 7 && ar < 110 && ty !== 4) {
       const rr = rand();
-      roof = new THREE.Color(rr < 0.34 ? 0x9b4f38 : rr < 0.5 ? 0x3f6ea8 : rr < 0.7 ? 0x8d9296 : rr < 0.85 ? 0xb29a84 : 0x6f7a6a).multiplyScalar(0.85 + rand() * 0.25);
+      // the low-rise roof palette: 16 percent of these were a saturated blue sheet, which is what put the
+      // blue cast into every wide view. Terracotta, brown, weathered grey and khaki instead.
+      roof = new THREE.Color(rr < 0.34 ? 0x9b4f38 : rr < 0.5 ? 0x8a6a4f : rr < 0.7 ? 0x9c8f7a : rr < 0.85 ? 0xb29a84 : 0x7a6f52).multiplyScalar(0.85 + rand() * 0.25);
     } else if (h >= 7) roof = new THREE.Color(0x9a948a).lerp(base, 0.55).multiplyScalar(0.8 + rand() * 0.3);
     if (gable) {
       // sloped tile roof: triangular prism over the footprint's oriented bounding box
@@ -250,7 +253,7 @@ export function makeBuildingMaterial(U) {
           sc = pow(sc, vec3(0.9)); sc = (sc - 0.5) * 1.15 + 0.62;
           float sl = dot(sc, vec3(0.3, 0.59, 0.11));
           vec3 chroma = sc / max(sl, 0.05);
-          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.45 * roofM);
+          diffuseColor.rgb = mix(diffuseColor.rgb, clamp(sc, 0.0, 1.0) * (0.9 + 0.22 * rn) * (0.94 + 0.12 * rn2), 0.95 * roofM);
           float wl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           diffuseColor.rgb = mix(diffuseColor.rgb, wl * mix(vec3(1.0), clamp(chroma, 0.6, 1.5), 0.55), 0.2 * wall * (1.0 - win));
           diffuseColor.rgb *= mix(1.0, 0.9, wall);

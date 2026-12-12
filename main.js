@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=7.4';
+import { createLivingCity } from './living_city.js?v=7.5';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.4';
-import { createEnv, WEATHER } from './env.js?v=7.4';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.4';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.5';
+import { createEnv, WEATHER } from './env.js?v=7.5';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.5';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -135,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '7.4';
+const BUILDID = '7.5';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -197,7 +197,7 @@ async function load() {
       // two more scales at unrelated frequencies and angles, so the ripples stop banding into stripes
       float w4 = sin((vWw.x * 0.62 + vWw.z * 0.41) * 0.83 + uTime * 1.15);
       float w5 = sin((vWw.x * -0.27 + vWw.z * 0.83) * 1.37 - uTime * 0.83);
-      normal = normalize(normal + vec3(w1 * 0.018 + w2 * 0.026 + w3 * 0.011 + w4 * 0.010, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.018 + w2 * 0.022 + w3 * 0.009 + w5 * 0.010));`)
+      normal = normalize(normal + vec3(w1 * 0.075 + w2 * 0.090 + w3 * 0.045 + w4 * 0.038, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.075 + w2 * 0.080 + w3 * 0.040 + w5 * 0.038));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 0.86 + 0.08 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -224,15 +224,15 @@ async function load() {
       let cx = 0, cy = 0; for (let i = 0; i < f.length; i += 2) { cx += f[i]; cy += f[i + 1]; }
       cx /= n; cy /= n;
       const g = new Float32Array(f.length);
-      for (let i = 0; i < f.length; i += 2) { g[i] = cx + (f[i] - cx) * 1.035; g[i + 1] = cy + (f[i + 1] - cy) * 1.035; }
+      for (let i = 0; i < f.length; i += 2) { g[i] = cx + (f[i] - cx) * 1.02; g[i + 1] = cy + (f[i + 1] - cy) * 1.02; }
       grown.push(g);
     }
-    addFlat(flatPolys(grown.map((f) => ({ f, k: 0 })), 0, () => 0x6b6152), 1, 0.1);
+    addFlat(flatPolys(grown.map((f) => ({ f, k: 0 })), 0, () => 0x7d7159), 1, 0.1);
   }
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=7.4', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.5', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -335,7 +335,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.4', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.5', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -576,13 +576,13 @@ function makeStations() {
 let boatMesh = null, boatList = [];
 const _boatD = new THREE.Object3D();
 function makeBoats() {
-  const list = boatPositions(DATA, 220);
+  const list = boatPositions(DATA, 55);
   if (!list.length) return;
   boatList = list;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   boatMesh = new THREE.InstancedMesh(makeBoatGeometry(), mat, list.length);
   const d = new THREE.Object3D(), col = new THREE.Color(), r = rng(31);
-  const cols = [0xd84f3a, 0x2e6fb0, 0x3f9e4d, 0xe8c34a, 0xf0ede6, 0x27a3a8, 0xc75b93];
+  const cols = [0x8a5a48, 0x4a5a6a, 0x6a6a58, 0x9a8a6a, 0xb8b4aa, 0x5a6a6a, 0x7a5a5a];
   list.forEach(([x, y, s, rot], i) => {
     d.position.set(x, 0.05, -y); d.scale.set(s, s, s); d.rotation.y = rot; d.updateMatrix();
     boatMesh.setMatrixAt(i, d.matrix);
