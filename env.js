@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { rng } from './city.js?v=5.7';
+import { rng } from './city.js?v=5.8';
 
 const C = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -7,8 +7,8 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 // colours for the three phases of the day
 const SKY = {
   night: { top: C(0x050a1c), hor: C(0x101a3c), fog: C(0x0c142c) },
-  dusk: { top: C(0x35508f), hor: C(0xff9a5c), fog: C(0xc98a6a) },
-  day: { top: C(0x3d86d8), hor: C(0xbfe0f5), fog: C(0xb9d6e8) },
+  dusk: { top: C(0x4a5f92), hor: C(0xffa86a), fog: C(0xd39a76) },
+  day: { top: C(0x5b8cc0), hor: C(0xd6e2e6), fog: C(0xd2dcdc) },
 };
 const RAIN_GREY = C(0x8b95a0), MONSOON_GREY = C(0x4d5661);
 
@@ -146,7 +146,7 @@ export function createEnv(scene, camera, U) {
     sun.position.copy(fp).addScaledVector(sunDir, 2500); sun.target.position.copy(fp); sun.target.updateMatrixWorld();
     sun.intensity = (0.15 + 2.6 * b) * W.sun * (el > -0.05 ? 1 : 0);
     sun.castShadow = !!st.shadows && sun.intensity > 0.4;
-    sun.color.setRGB(1, 0.62 + 0.38 * b, 0.4 + 0.6 * b).multiply(new THREE.Color(1, 0.9, 0.78));
+    sun.color.setRGB(1, 0.62 + 0.38 * b, 0.4 + 0.6 * b).multiply(new THREE.Color(1, 0.87, 0.70));
     moon.position.copy(camera.position).addScaledVector(sunDir, -3000); moon.target = sun.target;
     moon.intensity = 0.35 * U.night.value * (1 - W.grey * 0.5);
     hemi.intensity = 1.1 + 2.0 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;

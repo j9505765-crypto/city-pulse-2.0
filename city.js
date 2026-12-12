@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.7';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.8';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -230,6 +230,7 @@ export function makeBuildingMaterial(U) {
         vec2 suv = vec2((stx - uTile.x) / uTile.z, 1.0 - (sty - uTile.y) / uTile.w);
         if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) {
           vec3 sc = texture2D(uSat, suv).rgb;
+          sc = mix(vec3(dot(sc, vec3(0.3, 0.59, 0.11))), sc, 1.3);
           sc = pow(sc, vec3(0.9)); sc = (sc - 0.5) * 1.15 + 0.62;
           float sl = dot(sc, vec3(0.3, 0.59, 0.11));
           vec3 chroma = sc / max(sl, 0.05);
@@ -440,7 +441,8 @@ export function makeGroundMaterial() {
         float ty = (1.0 - log(tan(radians(lat)) + 1.0 / cos(radians(lat))) / 3.14159265) * 0.5 * 16384.0;
         vec2 uv = vec2((tx - uTile.x) / uTile.z, 1.0 - (ty - uTile.y) / uTile.w);
         if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
-          vec3 s = texture2D(uSat, uv).rgb;
+          vec3 s = texture2D(uSat, uv).rgb * vec3(1.07, 1.0, 0.9);
+          s = mix(vec3(dot(s, vec3(0.3, 0.59, 0.11))), s, 1.35);
           s = pow(s, vec3(0.9)); s = (s - 0.5) * 1.2 + 0.6;
           float g = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(vec3(g), s, 1.25);
           float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
