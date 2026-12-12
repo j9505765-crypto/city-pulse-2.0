@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=8.3';
+import { createLivingCity } from './living_city.js?v=8.4';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=8.3';
-import { createEnv, WEATHER } from './env.js?v=8.3';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=8.3';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=8.4';
+import { createEnv, WEATHER } from './env.js?v=8.4';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=8.4';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -135,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '8.3';
+const BUILDID = '8.4';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -238,11 +238,11 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=8.3', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=8.4', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
-  addFlat(buildLines(DATA.rail.map(([k, b, f]) => ({ f, k, b })), (i) => (i.k === 0 ? 4.2 : 3), () => 0x6d6c6e, () => 0), 4, 0.4);
+  addFlat(buildLines(DATA.rail.map(([k, b, f]) => ({ f, k, b })), (i) => (i.k === 0 ? 4.2 : 3), () => 0xa79a86, () => 0), 4, 0.4);
   const roadChunks = buildRoads(DATA.r);
   const roadMat = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
   // asphalt grain so road surfaces stop reading as flat grey ribbons
@@ -345,7 +345,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=8.3', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=8.4', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -571,7 +571,7 @@ function makeStations() {
     for (let i = 0; i <= 128; i += 32) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 128); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(128, i); c.stroke(); }
     const rr2 = rng(17); for (let i = 0; i < 260; i++) { c.fillStyle = rr2() < 0.5 ? 'rgba(120,116,106,0.18)' : 'rgba(190,186,176,0.16)'; c.fillRect(rr2() * 128, rr2() * 128, 2 + rr2() * 5, 2 + rr2() * 5); } }
   const paveTex = new THREE.CanvasTexture(paveCv); paveTex.wrapS = paveTex.wrapT = THREE.RepeatWrapping; paveTex.repeat.set(50, 4); paveTex.colorSpace = THREE.SRGBColorSpace; paveTex.anisotropy = 4;
-  const platMat = new THREE.MeshLambertMaterial({ color: 0xaaa69a, map: paveTex });
+  const platMat = new THREE.MeshLambertMaterial({ color: 0xf7f4ee, map: paveTex });
   // corrugated canopy roof: fine ribbing plus weathering so the big platform canopy is not a blank plate
   const ribCv = document.createElement('canvas'); ribCv.width = 64; ribCv.height = 64;
   { const c = ribCv.getContext('2d'); c.fillStyle = '#8d959c'; c.fillRect(0, 0, 64, 64);
@@ -579,12 +579,12 @@ function makeStations() {
     for (let i = 0; i < 64; i += 4) { c.fillStyle = '#858d94'; c.fillRect(0, i, 64, 1); c.fillStyle = '#959da3'; c.fillRect(0, i + 1, 64, 1); }
     c.fillStyle = '#6f777e'; c.fillRect(0, 0, 64, 1); c.fillRect(0, 32, 64, 1); }
   const ribTex = new THREE.CanvasTexture(ribCv); ribTex.wrapS = ribTex.wrapT = THREE.RepeatWrapping; ribTex.repeat.set(5, 4); ribTex.colorSpace = THREE.SRGBColorSpace; ribTex.anisotropy = 8;
-  const roofMat = new THREE.MeshLambertMaterial({ color: 0x8d959c, map: ribTex });
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0xfff0e2, map: ribTex });
   const colMat = new THREE.MeshLambertMaterial({ color: 0x8f8b80 });
-  const fobMat = new THREE.MeshLambertMaterial({ color: 0x74889e });
+  const fobMat = new THREE.MeshLambertMaterial({ color: 0xb0b6bc });
   const copMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c8 });
   const safeMat = new THREE.MeshLambertMaterial({ color: 0xd8b93a });
-  const fobRoofMat = new THREE.MeshLambertMaterial({ color: 0x8d959c });
+  const fobRoofMat = new THREE.MeshLambertMaterial({ color: 0xfff0e2 });
   const g = new THREE.Group();
   for (const [, , sx, sy] of spots) {
     let best = null;
