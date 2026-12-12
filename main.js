@@ -1,11 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=5.0';
+import { createLivingCity } from './living_city.js?v=5.2';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom } from './city.js?v=5.0';
-import { createEnv, WEATHER } from './env.js?v=5.0';
-import { openGlobe, globeOpen } from './globe.js?v=5.0';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=5.0';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom } from './city.js?v=5.2';
+import { createEnv, WEATHER } from './env.js?v=5.2';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=5.2';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -30,11 +29,11 @@ let quality = hash.get('q') || (isTouch ? 'med' : 'high');
 const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.setPixelRatio(QUAL[quality].pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 
 // ---------- post pass: night bloom + GTA-style colour grade (medium/high quality only) ----------
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.14 }, uCon: { value: 1.06 }, uWarm: { value: 0.02 }, uVig: { value: 0.2 }, uNight: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.22 }, uCon: { value: 1.12 }, uWarm: { value: 0.03 }, uVig: { value: 0.24 }, uNight: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat,uCon,uWarm,uVig,uNight; varying vec2 vUv;
   void main(){
@@ -68,7 +67,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 2, 45000);
 const U = { night: { value: 0 } };
 const env = createEnv(scene, camera, U);
-env.st.t = parseFloat(hash.get('t') || '15.5');
+env.st.t = parseFloat(hash.get('t') || '16.3');
 env.st.weather = hash.get('w') || 'clear';
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -182,7 +181,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=5.0', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=5.2', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -208,7 +207,13 @@ async function load() {
   await tick();
   const bm = makeBuildingMaterial(U); bm.userData.sat = groundMat.userData.sat;
   try { bakeAO(groundMat, DATA.b, DATA.win); } catch (e) { console.warn('AO bake skipped', e); }
-  const bc = buildBuildings(DATA.b);
+  // placement cleanup: drop footprints the data puts inside the creek/sea or entirely on a major road (see drop.json)
+  let BLIST = DATA.b;
+  try {
+    const dd = await (await fetch('./drop.json')).json();
+    if (dd && dd.drop && dd.drop.length) { const bad = new Set(dd.drop); BLIST = DATA.b.filter((_, i) => !bad.has(i)); }
+  } catch (e) { console.warn('placement list missing', e); }
+  const bc = buildBuildings(BLIST, undefined, (x, y) => terrainHAt(x, y));
   for (const c of bc) { const m = new THREE.Mesh(c.geom, bm); m.renderOrder = 6; m.castShadow = true; m.receiveShadow = true; scene.add(m); layers.buildings.push({ m, cx: c.cx, cz: c.cz }); buildingMeshes.push(m); }
 
   setProgress(72, 'Street lights and traffic');
@@ -234,7 +239,7 @@ async function load() {
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '5.1'; let dStat = 'off';
+  const BUILD = '5.2'; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
@@ -249,9 +254,9 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=5.0', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=5.2', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
-      const kit = await (await fetch('./roofkit.json?v=5.0')).json();
+      const kit = await (await fetch('./roofkit.json?v=5.2')).json();
       const geo = {};
       for (const [n, d] of Object.entries(kit)) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3)); g.setIndex(d.i); g.computeBoundingSphere(); geo[n] = g; }
       const vc = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -272,7 +277,6 @@ async function load() {
   loadTags();
   buildSearchIndex();
   setProgress(100, 'Ready');
-  if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => openGlobe({ auto: true }), 400);
 }
 
 // ---------- street lights ----------
@@ -1092,8 +1096,7 @@ function zoomStep(f) {
   tweenTo(controls.target, controls.target.clone().add(off), 0.45);
 }
 $('#zin').onclick = () => zoomStep(0.55);
-$('#zout').onclick = () => { if (camera.position.distanceTo(controls.target) > controls.maxDistance * 0.9) openGlobe({}); else zoomStep(1.8); };
-{ const gb = document.createElement('button'); gb.className = 'zbtn'; gb.id = 'earthbtn'; gb.title = 'See the whole planet'; gb.setAttribute('aria-label', 'See the whole planet'); gb.textContent = '\u{1F30D}'; gb.onclick = () => openGlobe({}); document.body.appendChild(gb); window.__globe = openGlobe; }
+$('#zout').onclick = () => zoomStep(1.8);
 $('#compass').onclick = () => resetNorth();
 const _cv = new THREE.Vector3(), _cn = new THREE.Vector3(), _cEl = $('#compass');
 function updateCompass() {
@@ -1319,11 +1322,11 @@ window.__cp = { toast, fly, setMode, flyTo, env, camera, controls, renderer, sce
 load().then(() => {
   $('#loading').classList.add('done');
   applyQuality(quality);
-  camera.position.set(-1600, 1100, -3400); controls.target.set(-200, 0, -1100); // overview, then settle toward Bhayandar station
+  // open straight into Bhayandar: no planet view, no overview sweep
   const s = DATA.pois.find((p) => p[0] === 'Bhayandar');
   tSlider.value = env.st.t;
   const m = hash.get('mode') || 'explore';
-  if (m === 'drone') { setMode('drone'); } else if (m === 'fly') { camera.position.set(-300, 220, -2300); camera.lookAt(-242, 0, -1500); setMode('fly'); } else { setMode('explore'); if (s) flyTo(s[2] + 200, s[3] + 100, 1500); }
+  if (m === 'drone') { setMode('drone'); } else if (m === 'fly') { camera.position.set(-300, 220, -2300); camera.lookAt(-242, 0, -1500); setMode('fly'); } else { setMode('explore'); if (s) { camera.position.set(s[2] + 200, 620, s[3] + 420); controls.target.set(s[2], 0, s[3]); controls.update(); } }
   document.body.dataset.ready = '1';
 }).catch((e) => { errors.push('load:' + e.message); $('#loadmsg').textContent = 'Could not load the map: ' + e.message; });
 loop();

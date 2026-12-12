@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { rng } from './city.js?v=5.0';
+import { rng } from './city.js?v=5.2';
 
 const C = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -149,7 +149,7 @@ export function createEnv(scene, camera, U) {
     sun.color.setRGB(1, 0.62 + 0.38 * b, 0.4 + 0.6 * b);
     moon.position.copy(camera.position).addScaledVector(sunDir, -3000); moon.target = sun.target;
     moon.intensity = 0.35 * U.night.value * (1 - W.grey * 0.5);
-    hemi.intensity = 0.14 + 0.62 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
+    hemi.intensity = 0.18 + 0.72 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
     hemi.color.copy(top).lerp(C(0xffffff), 0.4);
     hemi.groundColor.copy(hor).multiplyScalar(0.45);
 

@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.0';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.2';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -34,7 +34,7 @@ function triangulate(flat) {
 }
 
 // ---------- BUILDINGS (chunked, indexed, merged) ----------
-export function buildBuildings(list, onProgress) {
+export function buildBuildings(list, onProgress, baseY) {
   const chunks = new Map();
   const rand = rng(1234);
   for (let bi = 0; bi < list.length; bi++) {
@@ -44,6 +44,8 @@ export function buildBuildings(list, onProgress) {
     let cx = 0, cy = 0;
     for (let i = 0; i < flat.length; i += 2) { cx += flat[i]; cy += flat[i + 1]; }
     cx /= n; cy /= n;
+    // sit the footprint on the terrain instead of at y=0, so buildings on the hills are not buried
+    const gy = baseY ? baseY(cx, cy) : 0;
     const key = Math.floor(cx / CH) + ',' + Math.floor(cy / CH);
     let c = chunks.get(key);
     if (!c) { c = { pos: [], nor: [], col: [], lit: [], idx: [], cx: (Math.floor(cx / CH) + 0.5) * CH, cy: (Math.floor(cy / CH) + 0.5) * CH }; chunks.set(key, c); }
@@ -68,7 +70,7 @@ export function buildBuildings(list, onProgress) {
       if (len < 0.05) continue;
       const nx = dy / len, nz = dx / len;
       const v0 = c.pos.length / 3;
-      c.pos.push(p.x, 0, -p.y, q.x, 0, -q.y, q.x, h, -q.y, p.x, h, -p.y);
+      c.pos.push(p.x, gy, -p.y, q.x, gy, -q.y, q.x, gy + h, -q.y, p.x, gy + h, -p.y);
       for (let k = 0; k < 4; k++) { c.nor.push(nx, 0, nz); c.col.push(base.r * shade, base.g * shade, base.b * shade); c.lit.push(litv); }
       c.idx.push(v0, v0 + 1, v0 + 3, v0 + 1, v0 + 2, v0 + 3);
     }
@@ -99,7 +101,7 @@ export function buildBuildings(list, onProgress) {
       const pt2 = (a, pp) => [bx * a - by * pp, by * a + bx * pp];
       const E = [pt2(amin, pmin), pt2(amax, pmin), pt2(amax, pmax), pt2(amin, pmax)];
       const R1 = pt2(amin, pmid), R2 = pt2(amax, pmid);
-      const w = (p2, hh) => [p2[0], hh, -p2[1]];
+      const w = (p2, hh) => [p2[0], hh + gy, -p2[1]];
       const rcol = new THREE.Color([0xa14a2e, 0x8f3f28, 0x7a6a58, 0x9b5f3c][Math.floor(rand() * 4)]).multiplyScalar(0.85 + rand() * 0.25);
       const rcx = (R1[0] + R2[0]) / 2, rcz = -(R1[1] + R2[1]) / 2;
       const face = (verts, flat) => {
@@ -118,7 +120,7 @@ export function buildBuildings(list, onProgress) {
       face([w(E[0], h), w(R1, h + rise), w(E[3], h)], false);
       face([w(E[1], h), w(E[2], h), w(R2, h + rise)], false);
     } else {
-    for (let i = 0; i < m; i++) { c.pos.push(contour[i].x, h, -contour[i].y); c.nor.push(0, 1, 0); c.col.push(roof.r, roof.g, roof.b); c.lit.push(0); }
+    for (let i = 0; i < m; i++) { c.pos.push(contour[i].x, gy + h, -contour[i].y); c.nor.push(0, 1, 0); c.col.push(roof.r, roof.g, roof.b); c.lit.push(0); }
     for (const t of tris) {
       const a = contour[t[0]], b = contour[t[1]], d = contour[t[2]];
       // map CCW stays CCW seen from +Y (Z=-y mirror cancels the top view), so it faces up
@@ -128,7 +130,7 @@ export function buildBuildings(list, onProgress) {
     }
     // cheap parapet: flat rim strip at h+0.7 around the footprint, plus an outer face on bigger roofs
     if (!gable && h <= 14 && ar >= 55 && ty !== 4) {
-      const ph = h + 0.7, pout = 0.18, inn = 0.4;
+      const ph = gy + h + 0.7, pout = 0.18, inn = 0.4;
       const pcol = base.clone().multiplyScalar(shade * 0.8);
       for (let i = 0; i < m; i++) {
         const p = contour[i], q = contour[(i + 1) % m];
@@ -144,7 +146,7 @@ export function buildBuildings(list, onProgress) {
         if (cr2 > 0) c.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); else c.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
         if (ar >= 180) {
           const v1 = c.pos.length / 3;
-          c.pos.push(p.x + ox * pout, h, -(p.y + oy * pout), q.x + ox * pout, h, -(q.y + oy * pout), q.x + ox * pout, ph, -(q.y + oy * pout), p.x + ox * pout, ph, -(p.y + oy * pout));
+          c.pos.push(p.x + ox * pout, gy + h, -(p.y + oy * pout), q.x + ox * pout, gy + h, -(q.y + oy * pout), q.x + ox * pout, ph, -(q.y + oy * pout), p.x + ox * pout, ph, -(p.y + oy * pout));
           for (let k = 0; k < 4; k++) { c.nor.push(ox, 0, oy); c.col.push(pcol.r, pcol.g, pcol.b); c.lit.push(0); }
           c.idx.push(v1, v1 + 1, v1 + 3, v1 + 1, v1 + 2, v1 + 3);
         }
