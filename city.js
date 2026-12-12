@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.0';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.1';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -643,7 +643,9 @@ export function compoundWalls(BLIST, terrainH, seed = 4242) {
     const ax0 = x0 - m, ax1 = x1 + m, ay0 = y0 - m, ay1 = y1 + m;
     const h = (r() < 0.10 ? 1.05 : 1.6) + r() * 0.8;
     const c = tmp.clone().setHex(PAL[Math.floor(r() * PAL.length)]).offsetHSL(0, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06);
-    const yb = terrainH((ax0 + ax1) / 2, (ay0 + ay1) / 2) - 0.1;
+    // buildings sit on the flat ground plane (their roof height is the raw footprint height), so the wall
+    // base follows the same datum. Adding terrain height here floated props and walls above their roofs.
+    const yb = -0.1;
     const th = 0.18;
     const sides = [[ax0, -ay0, ax1, -ay0], [ax1, -ay0, ax1, -ay1], [ax1, -ay1, ax0, -ay1], [ax0, -ay1, ax0, -ay0]];
     const gate = Math.floor(r() * 4);

@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=7.0';
+import { createLivingCity } from './living_city.js?v=7.1';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.0';
-import { createEnv, WEATHER } from './env.js?v=7.0';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.0';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.1';
+import { createEnv, WEATHER } from './env.js?v=7.1';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.1';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -134,7 +134,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '7.0';
+const BUILDID = '7.1';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -193,7 +193,10 @@ async function load() {
       float w1 = sin(vWw.x * 0.11 + uTime * 0.9) * cos(vWw.z * 0.13 + uTime * 0.7);
       float w2 = sin(vWw.x * 0.031 - uTime * 0.5 + vWw.z * 0.041);
       float w3 = sin(vWw.x * 0.7 + uTime * 1.7) * cos(vWw.z * 0.62 - uTime * 1.3);
-      normal = normalize(normal + vec3(w1 * 0.022 + w2 * 0.030 + w3 * 0.014, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.022 + w2 * 0.026 + w3 * 0.012));`)
+      // two more scales at unrelated frequencies and angles, so the ripples stop banding into stripes
+      float w4 = sin((vWw.x * 0.62 + vWw.z * 0.41) * 0.83 + uTime * 1.15);
+      float w5 = sin((vWw.x * -0.27 + vWw.z * 0.83) * 1.37 - uTime * 0.83);
+      normal = normalize(normal + vec3(w1 * 0.018 + w2 * 0.026 + w3 * 0.011 + w4 * 0.010, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.018 + w2 * 0.022 + w3 * 0.009 + w5 * 0.010));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 0.86 + 0.08 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -207,10 +210,10 @@ async function load() {
   const addFlat = (geom, order, y = 0, mat) => { const m = new THREE.Mesh(geom, mat || flatMat()); m.renderOrder = order; m.position.y = y; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; };
   const LU = { 1: 0xa49c82, 2: 0xb3ac92, 3: 0xc2b99c, 4: 0xb8b0bb, 5: 0xc7bb9e };
   satFade.push(addFlat(flatPolys(DATA.lu.map(([k, f]) => ({ f, k })), 0, (i) => LU[i.k]), 1, 0.05));
-  const WT = { 0: 0x8d8770, 1: 0x55604f, 2: 0xb3ada0 };
+  const WT = { 0: 0x8d8770, 1: 0x4d5a45, 2: 0xb3ada0 };
   satFade.push(addFlat(flatPolys(DATA.w.filter((w) => w[0] !== 1).map(([k, f]) => ({ f, k })), 0, (i) => WT[i.k]), 2, 0.1));
   addFlat(flatPolys(DATA.w.filter((w) => w[0] === 1).map(([k, f]) => ({ f, k })), 0, (i) => WT[i.k]), 2, 0.1, waterMat);
-  addFlat(flatPolys(DATA.sea.map((f) => ({ f, k: 0 })), 0, () => 0x4c554d), 2, 0.12, waterMat);
+  addFlat(flatPolys(DATA.sea.map((f) => ({ f, k: 0 })), 0, () => 0x44503f), 2, 0.12, waterMat);
   // wet mud and sand at the waterline: the same shore polygons grown slightly about their own centroid,
   // drawn under the water so only a fringe of them survives at the edge
   {
@@ -228,7 +231,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=7.0', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.1', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -278,6 +281,7 @@ async function load() {
     const dx = sx / n - cx0, dz = -(sy / n) - cz0;
     (dx * dx + dz * dz < NEAR * NEAR ? nearB : farB).push(b);
   }
+  ROOFPROP_LIST = BLIST;
   addBuildingChunks(nearB);
 
   // compound walls around the plots: one merged mesh, so the whole town is a single draw call
@@ -329,7 +333,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.0', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.1', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -429,7 +433,9 @@ function interiorPt(f) { // grid search for the point deepest inside the footpri
 function makeRoofProps() {
   const r = rng(77), tanks = [], stairs = [], spires = [], A = [], So = [], Di = [];
   const rpCx = controls.target.x, rpCz = controls.target.z, RPROP_R2 = 1200 * 1200;
-  for (const b of DATA.b) {
+  // Iterate the same filtered list the buildings are built from: iterating DATA.b put tanks on footprints
+  // that drop.json had removed, which left them hanging in mid air over empty plots.
+  for (const b of (ROOFPROP_LIST || DATA.b)) {
     const [h, , f] = b; const n = f.length / 2; if (n < 3) continue;
     { let sx = 0, sy = 0; for (let i = 0; i < f.length; i += 2) { sx += f[i]; sy += f[i + 1]; } const dx = sx / n - rpCx, dz = -(sy / n) - rpCz; if (dx * dx + dz * dz > RPROP_R2) continue; }
     let a = 0;
@@ -453,15 +459,17 @@ function makeRoofProps() {
   const T = shuffle(tanks), S = shuffle(stairs);
   const d = new THREE.Object3D(), col = new THREE.Color();
   const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.05, 1.05, 1.7, 10).translate(0, 0.85, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), T.length);
-  T.forEach(([x, y, z, s], i) => { d.position.set(x, y + terrainHAt(x, -z), z); d.scale.set(s, s, s); d.rotation.set(0, 0, 0); d.updateMatrix(); tm.setMatrixAt(i, d.matrix); col.set([0x1d1d20, 0x1c3d6e, 0x2a2a2a, 0xd9d9d4][Math.floor(r() * 4)]); tm.setColorAt(i, col); });
+  T.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, s, s); d.rotation.set(0, 0, 0); d.updateMatrix(); tm.setMatrixAt(i, d.matrix); // near-black tanks read as holes in the roof from 100 m up: keep them dark but not black
+  col.set([0x3d3d44, 0x2c4470, 0x4a4a4a, 0xd9d9d4][Math.floor(r() * 4)]); tm.setColorAt(i, col); });
   const sm = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 2.9, 3.4).translate(0, 1.45, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), S.length);
-  S.forEach(([x, y, z, s], i) => { d.position.set(x, y + terrainHAt(x, -z), z); d.scale.set(s, 1, s); d.rotation.set(0, r() * 3, 0); d.updateMatrix(); sm.setMatrixAt(i, d.matrix); col.setHSL(0.09, 0.08, 0.55 + r() * 0.2); sm.setColorAt(i, col); });
+  S.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, 1, s); d.rotation.set(0, r() * 3, 0); d.updateMatrix(); sm.setMatrixAt(i, d.matrix); col.setHSL(0.09, 0.08, 0.55 + r() * 0.2); sm.setColorAt(i, col); });
   const rm = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), spires.length);
   spires.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, s, s); d.rotation.set(0, r() * 3, 0); d.updateMatrix(); rm.setMatrixAt(i, d.matrix); col.set([0xc65a1e, 0xd9a441, 0x9c3232][Math.floor(r() * 3)]); rm.setColorAt(i, col); });
   for (const mm of [tm, sm, rm]) { mm.frustumCulled = false; mm.renderOrder = 8; scene.add(mm); }
   roofProps = [tm, sm, rm];
 }
 let roofProps = [];
+let ROOFPROP_LIST = null; // the filtered building list, so props are never left on a dropped footprint
 let roofLists = null; const tm_ph = null;
 
 // ---------- station landmarks (railway stations as platform + blue canopy) ----------
@@ -1488,6 +1496,7 @@ function loop() {
   }
 }
 
+window.__THREE = THREE;
 window.__cp = { toast, fly, setMode, flyTo, get DATA() { return DATA; }, env, camera, controls, renderer, scene, errors, get tween() { return tween && { t: tween.t, dur: tween.dur, toP: tween.toP.toArray(), toT: tween.toT.toArray() }; }, snapTo: (px, py, pz, tx, ty, tz) => { tween = null; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); }, get mode() { return mode; }, get tags() { return tags; }, setQuality: applyQuality, get fps() { return fps; }, addTag, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geoms: renderer.info.memory.geometries, buildingChunks: layers.buildings.length, living: livingCity ? livingCity.stats() : null }), tagMode: (v) => { tagMode = v; } };
 
 load().then(() => {
