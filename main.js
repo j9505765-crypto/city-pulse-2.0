@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=6.9';
+import { createLivingCity } from './living_city.js?v=7.0';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.9';
-import { createEnv, WEATHER } from './env.js?v=6.9';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.8';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.0';
+import { createEnv, WEATHER } from './env.js?v=7.0';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.0';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -134,7 +134,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '6.9';
+const BUILDID = '7.0';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -176,37 +176,59 @@ async function load() {
   makeTerrain(groundMat);
   const flatMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
   // water: darker base, sky fresnel, sun glint from the Phong specular lobe and slow ripples. All procedural, no reflection data.
-  waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, depthWrite: false, shininess: 110, specular: new THREE.Color(0x93b8d6) });
+  // Vasai creek and the Bhayandar coast are muddy grey-green, not turquoise. Base colours are murky, the
+  // specular lobe is dim, the sky reflection comes from the actual sky, and saturation is clamped low so a
+  // fully saturated water pixel is impossible.
+  waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, depthWrite: false, shininess: 18, specular: new THREE.Color(0x2c322e) });
   waterMat.userData.uTime = { value: 0 };
+  waterMat.userData.uSky = { value: new THREE.Color(0.46, 0.55, 0.60) };
   waterMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = waterMat.userData.uTime;
     sh.uniforms.uNight = U.night;
+    sh.uniforms.uSky = waterMat.userData.uSky;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uNight;\nvarying vec3 vWw;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uNight;\nuniform vec3 uSky;\nvarying vec3 vWw;')
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       float w1 = sin(vWw.x * 0.11 + uTime * 0.9) * cos(vWw.z * 0.13 + uTime * 0.7);
       float w2 = sin(vWw.x * 0.031 - uTime * 0.5 + vWw.z * 0.041);
       float w3 = sin(vWw.x * 0.7 + uTime * 1.7) * cos(vWw.z * 0.62 - uTime * 1.3);
-      normal = normalize(normal + vec3(w1 * 0.05 + w2 * 0.045 + w3 * 0.018, 0.0, cos(vWw.x * 0.09 + uTime * 0.8) * 0.05 + w2 * 0.035 + w3 * 0.016));`)
+      normal = normalize(normal + vec3(w1 * 0.022 + w2 * 0.030 + w3 * 0.014, 0.0, cos(vWw.x * 0.07 + uTime * 0.8) * 0.022 + w2 * 0.026 + w3 * 0.012));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= 0.74 + 0.1 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`)
+      diffuseColor.rgb *= 0.86 + 0.08 * sin(vWw.x * 0.02 + vWw.z * 0.017 + uTime * 0.6);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
-      vec3 skyRef = mix(vec3(0.46, 0.60, 0.72), vec3(0.03, 0.05, 0.10), uNight);
-      totalEmissiveRadiance += skyRef * fres * 0.7;`);
+      vec3 skyRef = mix(uSky, vec3(0.03, 0.05, 0.10), uNight);
+      totalEmissiveRadiance += skyRef * fres * 0.20;
+      // murky water never reads as saturated: pull the whole surface toward its own luminance
+      float wl2 = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+      diffuseColor.rgb = mix(vec3(wl2), diffuseColor.rgb, 0.26);`);
   };
   const addFlat = (geom, order, y = 0, mat) => { const m = new THREE.Mesh(geom, mat || flatMat()); m.renderOrder = order; m.position.y = y; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; };
   const LU = { 1: 0xa49c82, 2: 0xb3ac92, 3: 0xc2b99c, 4: 0xb8b0bb, 5: 0xc7bb9e };
   satFade.push(addFlat(flatPolys(DATA.lu.map(([k, f]) => ({ f, k })), 0, (i) => LU[i.k]), 1, 0.05));
-  const WT = { 0: 0x9c9a80, 1: 0x5d8c8a, 2: 0xc3c0b4 };
+  const WT = { 0: 0x8d8770, 1: 0x55604f, 2: 0xb3ada0 };
   satFade.push(addFlat(flatPolys(DATA.w.filter((w) => w[0] !== 1).map(([k, f]) => ({ f, k })), 0, (i) => WT[i.k]), 2, 0.1));
   addFlat(flatPolys(DATA.w.filter((w) => w[0] === 1).map(([k, f]) => ({ f, k })), 0, (i) => WT[i.k]), 2, 0.1, waterMat);
-  addFlat(flatPolys(DATA.sea.map((f) => ({ f, k: 0 })), 0, () => 0x54807e), 2, 0.12, waterMat);
+  addFlat(flatPolys(DATA.sea.map((f) => ({ f, k: 0 })), 0, () => 0x4c554d), 2, 0.12, waterMat);
+  // wet mud and sand at the waterline: the same shore polygons grown slightly about their own centroid,
+  // drawn under the water so only a fringe of them survives at the edge
+  {
+    const grown = [];
+    for (const f of DATA.sea) {
+      const n = f.length / 2; if (n < 4) continue;
+      let cx = 0, cy = 0; for (let i = 0; i < f.length; i += 2) { cx += f[i]; cy += f[i + 1]; }
+      cx /= n; cy /= n;
+      const g = new Float32Array(f.length);
+      for (let i = 0; i < f.length; i += 2) { g[i] = cx + (f[i] - cx) * 1.035; g[i + 1] = cy + (f[i + 1] - cy) * 1.035; }
+      grown.push(g);
+    }
+    addFlat(flatPolys(grown.map((f) => ({ f, k: 0 })), 0, () => 0x6b6152), 1, 0.1);
+  }
   const RVW = [70, 25, 9, 600];
-  addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
+  addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=6.9', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.0', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -307,7 +329,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.9', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.0', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -1358,6 +1380,8 @@ function updateCamera(dt) {
     if (k >= 1) tween = null;
   }
   updateCompass();
+  if (!window.__skyMesh) window.__skyMesh = scene.children.find((o) => o.material && o.material.uniforms && o.material.uniforms.uHor) || null;
+  if (window.__skyMesh && waterMat) waterMat.userData.uSky.value.copy(window.__skyMesh.material.uniforms.uHor.value);
   if (mode === 'explore') {
     controls.update();
     // There is no street-scale detail under about 200 m yet, so pinching in used to destroy the illusion in
