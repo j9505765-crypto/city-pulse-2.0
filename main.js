@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=6.6';
+import { createLivingCity } from './living_city.js?v=6.7';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.6';
-import { createEnv, WEATHER } from './env.js?v=6.6';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.6';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=6.7';
+import { createEnv, WEATHER } from './env.js?v=6.7';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=6.7';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -195,7 +195,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x4f8fb5, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=6.6', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=6.7', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -227,8 +227,25 @@ async function load() {
     const dd = await (await fetch('./drop.json')).json();
     if (dd && dd.drop && dd.drop.length) { const bad = new Set(dd.drop); BLIST = DATA.b.filter((_, i) => !bad.has(i)); }
   } catch (e) { console.warn('placement list missing', e); }
-  const bc = buildBuildings(BLIST, undefined, (x, y) => terrainHAt(x, y));
-  for (const c of bc) { const m = new THREE.Mesh(c.geom, bm); m.renderOrder = 6; m.castShadow = true; m.receiveShadow = true; scene.add(m); layers.buildings.push({ m, cx: c.cx, cz: c.cz }); buildingMeshes.push(m); }
+  // Building geometry is the single biggest pre-Ready cost (6.3 s of the 14.5 s throttled load), so the
+  // town is built in two passes: everything within 900 m of where the camera opens, then the rest after
+  // the first frame. The far half is off screen at the opening camera anyway.
+  const addBuildingChunks = (list) => {
+    const t0 = performance.now();
+    const bc = buildBuildings(list, undefined, (x, y) => terrainHAt(x, y));
+    for (const c of bc) { const m = new THREE.Mesh(c.geom, bm); m.renderOrder = 6; m.castShadow = true; m.receiveShadow = true; scene.add(m); layers.buildings.push({ m, cx: c.cx, cz: c.cz }); buildingMeshes.push(m); }
+    window.__T.push([-1, 'buildings:' + list.length, Math.round(performance.now() - t0)]);
+  };
+  const cx0 = controls.target.x, cz0 = controls.target.z, NEAR = 900;
+  const nearB = [], farB = [];
+  for (const b of BLIST) {
+    const f = b[2]; if (!f || f.length < 4) continue;
+    let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < f.length; i += 2) { sx += f[i]; sy += f[i + 1]; n++; }
+    const dx = sx / n - cx0, dz = -(sy / n) - cz0;
+    (dx * dx + dz * dz < NEAR * NEAR ? nearB : farB).push(b);
+  }
+  addBuildingChunks(nearB);
 
   // compound walls around the plots: one merged mesh, so the whole town is a single draw call
   const buildWalls = () => {
@@ -245,25 +262,26 @@ async function load() {
   await tick();
   const synth = [];
   const tag = (fn) => { const n0 = scene.children.length; const t0 = performance.now(); fn(); window.__T.push([-1, 'stage:' + fn.name, Math.round(performance.now() - t0)]); for (let i = n0; i < scene.children.length; i++) synth.push(scene.children[i]); };
+  const tm = (name, fn) => { const t0 = performance.now(); fn(); window.__T.push([-1, 'stage:' + name, Math.round(performance.now() - t0)]); };
   tag(makeStreetLights);
   tag(makeTrees);
-  makeStations();
+  tm('makeStations', makeStations);
   tag(makeBoats);
   // Living-city layer replaces the old static crowd/traffic/train placeholders.
   const buildLiving = () => { const t0 = performance.now(); tag(() => { livingCity = createLivingCity({ THREE, scene, DATA, BUSSTOPS, isTouch, GLTFLoader }); }); window.__T.push([-1, 'deferred:living', Math.round(performance.now() - t0)]); };
   tag(makeAutoStands);
-  makeLevelCrossings();
-  makeBusStops();
+  tm('makeLevelCrossings', makeLevelCrossings);
+  tm('makeBusStops', makeBusStops);
   tag(makeHawkers);
 
-  makeCatenary();
+  tm('makeCatenary', makeCatenary);
   const realChk = $('#realonly');
   const applyReal = () => { const on = realChk.checked; for (const o of synth) o.visible = !on; if (livingCity) livingCity.setVisible(!on); try { localStorage.setItem('cp_real', on ? '1' : '0'); } catch (e) {} };
   realChk.checked = (() => { try { return localStorage.getItem('cp_real') === '1'; } catch (e) { return false; } })();
   realChk.onchange = () => { applyReal(); applyDetail(); }; applyReal();
   // Detail look: opt-in, stylized. Facade tiles and roof kit were modelled and rendered in Blender (see /blender), not measured.
   const detChk = $('#detail');
-  const BUILD = '6.6'; let dStat = 'off';
+  const BUILD = '6.7'; let dStat = 'off';
   const showBuild = () => { const e = document.getElementById('build'); if (e) e.textContent = 'Build ' + BUILD + ' \u00b7 Detail ' + dStat; const s = document.getElementById('detailstat'); if (s) s.textContent = 'Build ' + BUILD + '. Detail status: ' + dStat + '.'; };
   showBuild();
   let kitMeshes = null, kitLoading = false;
@@ -278,7 +296,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.6', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=6.7', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -310,15 +328,19 @@ async function load() {
   // Do not hold the load on the satellite stitch. The city is interactive as soon as buildings and the
   // coarse ground are up; the imagery fills in underneath and the frame says so while it does.
   setProgress(100, 'Ready');
+  requestAnimationFrame(() => { window.__T.push([-1, 'firstPaint', Math.round(performance.now())]); });
   if (!layerRefs.groundMat.userData.sat.uOn.value) toast('Ground refining, satellite imagery still loading');
   satP.then((ok) => { if (ok && layerRefs.groundMat.userData.sat.uOn.value) toast('Satellite ground ready'); });
   // Everything below this line is deferred until after the first interactive frame, in this order:
   // roof props and compound walls (visible detail), then labels, tags and the search index.
-  const defer = (fn) => setTimeout(fn, 30);
-  defer(() => { buildLiving(); });
-  defer(() => { const t0 = performance.now(); tag(makeRoofProps); window.__T.push([-1, 'deferred:roofprops', Math.round(performance.now() - t0)]); });
-  defer(() => { const t0 = performance.now(); buildWalls(); window.__T.push([-1, 'deferred:walls', Math.round(performance.now() - t0)]); });
+  // Double rAF then a timeout, so at least one frame is actually painted before any deferred build work
+  // starts. Without this the far-building pass ran first and pushed first paint to 13.5 s on a throttled CPU.
+  const defer = (fn) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(fn, 0)));
   defer(() => { const t0 = performance.now(); makeLabels(); window.__T.push([-1, 'deferred:labels', Math.round(performance.now() - t0)]); });
+  defer(() => { addBuildingChunks(farB); });
+  defer(() => { const t0 = performance.now(); tag(makeRoofProps); window.__T.push([-1, 'deferred:roofprops', Math.round(performance.now() - t0)]); });
+  defer(() => { buildLiving(); });
+  defer(() => { const t0 = performance.now(); buildWalls(); window.__T.push([-1, 'deferred:walls', Math.round(performance.now() - t0)]); });
   defer(() => { loadTags(); buildSearchIndex(); });
   // Build the composer here, once the scene exists, so the grade pass (which carries the highlight
   // shoulder) is actually in the render path on every quality level including Low.
@@ -373,8 +395,10 @@ function interiorPt(f) { // grid search for the point deepest inside the footpri
 }
 function makeRoofProps() {
   const r = rng(77), tanks = [], stairs = [], spires = [], A = [], So = [], Di = [];
+  const rpCx = controls.target.x, rpCz = controls.target.z, RPROP_R2 = 1200 * 1200;
   for (const b of DATA.b) {
     const [h, , f] = b; const n = f.length / 2; if (n < 3) continue;
+    { let sx = 0, sy = 0; for (let i = 0; i < f.length; i += 2) { sx += f[i]; sy += f[i + 1]; } const dx = sx / n - rpCx, dz = -(sy / n) - rpCz; if (dx * dx + dz * dz > RPROP_R2) continue; }
     let a = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += f[i * 2] * f[j * 2 + 1] - f[j * 2] * f[i * 2 + 1]; }
     a = Math.abs(a) / 2;
