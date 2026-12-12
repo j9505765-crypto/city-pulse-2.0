@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.1';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=7.2';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -412,14 +412,14 @@ export function sampleAt(path, s, out) {
 export function makeGroundMaterial() {
   const mat = new THREE.MeshLambertMaterial({ color: 0xc9c2a6, depthWrite: false });
   const [gLat, gLon] = geoOrigin(); const [gKx, gKy] = geoScale(); // geo.js holds the one copy of the origin; loadSatellite() refreshes these on tile load
-  mat.userData.sat = { uSat: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uOrg: { value: new THREE.Vector2(gLon, gLat) }, uK: { value: new THREE.Vector2(gKx, gKy) }, uOn: { value: 0 }, uTer: { value: 0 }, uAO: { value: null }, uAOBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uAOOn: { value: 0 }, uCreek: { value: null }, uCreekTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uCreekOn: { value: 0 }, uAtlas: { value: null }, uDetail: { value: 0 } };
+  mat.userData.sat = { uSat: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uOrg: { value: new THREE.Vector2(gLon, gLat) }, uK: { value: new THREE.Vector2(gKx, gKy) }, uOn: { value: 0 }, uTer: { value: 0 }, uAO: { value: null }, uAOBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uAOOn: { value: 0 }, uCreek: { value: null }, uCreekTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uCreekOn: { value: 0 }, uAtlas: { value: null }, uDetail: { value: 0 }, uCam: { value: new THREE.Vector3() } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, mat.userData.sat);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vGp;
       uniform sampler2D uSat; uniform vec4 uTile; uniform vec2 uOrg; uniform vec2 uK; uniform float uOn; uniform float uTer;
-      uniform sampler2D uAO; uniform vec4 uAOBox; uniform float uAOOn;
+      uniform sampler2D uAO; uniform vec4 uAOBox; uniform float uAOOn; uniform vec3 uCam;
       uniform sampler2D uCreek; uniform vec4 uCreekTile; uniform float uCreekOn;
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);

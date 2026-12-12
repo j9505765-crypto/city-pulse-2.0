@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=7.1';
+import { createLivingCity } from './living_city.js?v=7.2';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.1';
-import { createEnv, WEATHER } from './env.js?v=7.1';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.1';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.2';
+import { createEnv, WEATHER } from './env.js?v=7.2';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.2';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -89,6 +89,7 @@ controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
 let mode = 'init';
 const layers = { buildings: [], roads: [] };
+let BUILDING_LIST = null;
 let DATA = null, RNAMES = [], XINGS = [], BUSSTOPS = [], labels = [], tagMeshes = new THREE.Group(), tags = [], waterMat = null, livingCity = null;
 // real elevation (Mapzen Terrarium / Copernicus GLO-30, AWS Open Data), relief above a 20 m urban base
 let TERR = null;
@@ -134,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '7.1';
+const BUILDID = '7.2';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -231,7 +232,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=7.1', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.2', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -256,13 +257,14 @@ async function load() {
   setProgress(50, 'Raising buildings');
   await tick();
   const bm = makeBuildingMaterial(U); bm.userData.sat = groundMat.userData.sat;
-  try { bakeAO(groundMat, DATA.b, DATA.win); } catch (e) { console.warn('AO bake skipped', e); }
-  // placement cleanup: drop footprints the data puts inside the creek/sea or entirely on a major road (see drop.json)
   let BLIST = DATA.b;
   try {
     const dd = await (await fetch('./drop.json')).json();
     if (dd && dd.drop && dd.drop.length) { const bad = new Set(dd.drop); BLIST = DATA.b.filter((_, i) => !bad.has(i)); }
   } catch (e) { console.warn('placement list missing', e); }
+  BUILDING_LIST = BLIST;
+  try { bakeAO(groundMat, BLIST, DATA.win); } catch (e) { console.warn('AO bake skipped', e); }
+  // placement cleanup: drop footprints the data puts inside the creek/sea or entirely on a major road (see drop.json)
   // Building geometry is the single biggest pre-Ready cost (6.3 s of the 14.5 s throttled load), so the
   // town is built in two passes: everything within 900 m of where the camera opens, then the rest after
   // the first frame. The far half is off screen at the opening camera anyway.
@@ -333,7 +335,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.1', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.2', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -460,7 +462,7 @@ function makeRoofProps() {
   const d = new THREE.Object3D(), col = new THREE.Color();
   const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.05, 1.05, 1.7, 10).translate(0, 0.85, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), T.length);
   T.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, s, s); d.rotation.set(0, 0, 0); d.updateMatrix(); tm.setMatrixAt(i, d.matrix); // near-black tanks read as holes in the roof from 100 m up: keep them dark but not black
-  col.set([0x3d3d44, 0x2c4470, 0x4a4a4a, 0xd9d9d4][Math.floor(r() * 4)]); tm.setColorAt(i, col); });
+  col.set([0x3d3d44, 0x3a4a5e, 0x4a4a4a, 0xd9d9d4][Math.floor(r() * 4)]); tm.setColorAt(i, col); });
   const sm = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 2.9, 3.4).translate(0, 1.45, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), S.length);
   S.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, 1, s); d.rotation.set(0, r() * 3, 0); d.updateMatrix(); sm.setMatrixAt(i, d.matrix); col.setHSL(0.09, 0.08, 0.55 + r() * 0.2); sm.setColorAt(i, col); });
   const rm = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), spires.length);
@@ -591,7 +593,7 @@ function makeTrees() {
   // Reject trees that would grow through a building, stand on the railway or on a platform.
   // Building footprints are bucketed into 60 m cells so this stays cheap over 31k buildings.
   const cell = 60, bgrid = new Map();
-  for (const b of DATA.b) {
+  for (const b of (BUILDING_LIST || DATA.b)) {
     const f = b[2]; if (!f || f.length < 8) continue;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < f.length; i += 2) { const X = f[i], Y = f[i + 1]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
@@ -1194,7 +1196,7 @@ document.querySelectorAll('#chips [data-chip]').forEach((b) => (b.onclick = () =
 
 function showBuildingCard(x, y) {
   let hit = null;
-  for (const b of DATA.b) {
+  for (const b of (BUILDING_LIST || DATA.b)) {
     const f = b[2], n = f.length / 2; let inside = false, mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
     for (let i = 0; i < n; i++) { const X = f[i * 2], Y = f[i * 2 + 1]; if (X < mnx) mnx = X; if (X > mxx) mxx = X; if (Y < mny) mny = Y; if (Y > mxy) mxy = Y; }
     if (x < mnx - 1 || x > mxx + 1 || y < mny - 1 || y > mxy + 1) continue;
@@ -1390,6 +1392,7 @@ function updateCamera(dt) {
   updateCompass();
   if (!window.__skyMesh) window.__skyMesh = scene.children.find((o) => o.material && o.material.uniforms && o.material.uniforms.uHor) || null;
   if (window.__skyMesh && waterMat) waterMat.userData.uSky.value.copy(window.__skyMesh.material.uniforms.uHor.value);
+  if (layerRefs && layerRefs.groundMat && layerRefs.groundMat.userData.sat.uCam) layerRefs.groundMat.userData.sat.uCam.value.copy(camera.position);
   if (mode === 'explore') {
     controls.update();
     // There is no street-scale detail under about 200 m yet, so pinching in used to destroy the illusion in
