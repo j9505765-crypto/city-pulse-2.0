@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { rng } from './city.js?v=6.1';
+import { rng } from './city.js?v=6.2';
 
 const C = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -133,8 +133,10 @@ export function createEnv(scene, camera, U) {
       st.nextFlash -= dt;
       if (st.nextFlash < 0) { st.flash = 0.9 + Math.random() * 0.5; st.nextFlash = 7 + Math.random() * 12; }
     }
-    sky.material.uniforms.uTop.value.copy(top);
-    sky.material.uniforms.uHor.value.copy(hor);
+    // late-afternoon sky sits under the 235 ceiling: a hazy sky at 21.7 deg elevation is bright near the
+    // horizon but not blown out overhead, and the top of the frame was what pushed p90 past 200
+    sky.material.uniforms.uTop.value.copy(top).multiplyScalar(0.88);
+    sky.material.uniforms.uHor.value.copy(hor).multiplyScalar(0.95);
     sky.material.uniforms.uSun.value.copy(sunDir);
     sky.material.uniforms.uMoon.value.copy(sunDir).negate();
     sky.material.uniforms.uSunCol.value.setRGB(1, 0.55 + 0.4 * b, 0.25 + 0.6 * b).multiplyScalar(1 - W.grey * 0.85);
@@ -156,13 +158,15 @@ export function createEnv(scene, camera, U) {
     sun.position.copy(fp).addScaledVector(sunDir, 2500); sun.target.position.copy(fp); sun.target.updateMatrixWorld();
     // Late afternoon: the sun has to dominate so a 21.7 deg elevation actually throws visible 2.5x shadows.
     // The old curve left ambient at ~1.9 and the sun at ~1.1, so shadows only differed from lit ground by 1.3:1.
-    sun.intensity = (0.45 + 4.6 * b) * W.sun * (el > -0.05 ? 1 : 0);
+    sun.intensity = (0.40 + 4.05 * b) * W.sun * (el > -0.05 ? 1 : 0);
     sun.castShadow = !!st.shadows && sun.intensity > 0.4;
     sun.color.setRGB(1, 0.74 + 0.26 * b, 0.56 + 0.44 * b).multiply(new THREE.Color(1, 0.95, 0.92));
     moon.position.copy(camera.position).addScaledVector(sunDir, -3000); moon.target = sun.target;
     moon.intensity = 0.35 * U.night.value * (1 - W.grey * 0.5);
-    hemi.intensity = 0.52 + 0.80 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
-    hemi.color.copy(top).lerp(C(0xffffff), 0.4);
+    // Outdoor shadows on a hazy afternoon are lit by the sky, so they read dark blue-grey, never black.
+    // Ambient carries the shadow side; the sun only sets the lit-to-shadow ratio.
+    hemi.intensity = 1.62 + 0.55 * (a * 0.35 + b * 0.65) * (1 - W.grey * 0.35) + st.flash * 2.2;
+    hemi.color.copy(top).lerp(C(0xffffff), 0.55).multiply(new THREE.Color(0.995, 1.00, 1.033));
     hemi.groundColor.copy(hor).multiplyScalar(0.45);
 
     st.wet += (W.wet - st.wet) * Math.min(1, dt * 0.4);

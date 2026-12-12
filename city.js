@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.1';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.2';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -429,7 +429,7 @@ export function makeGroundMaterial() {
       float aoShade = 1.0;
       if (uAOOn > 0.5) {
         vec2 auv = vec2((vGp.x - uAOBox.x) / uAOBox.z, 1.0 - ((-vGp.z) - uAOBox.y) / uAOBox.w);
-        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.55 * texture2D(uAO, auv).r;
+        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.35 * texture2D(uAO, auv).r;
       }
       if (uTer > 0.5) {
         float hh = clamp(vGp.y / 140.0, 0.0, 1.0);
@@ -447,7 +447,7 @@ export function makeGroundMaterial() {
           // mixing display values straight into diffuseColor is what washed the ground out to flat sand.
           vec3 s = texture2D(uSat, uv).rgb * vec3(1.03, 1.0, 0.97);
           s = mix(vec3(dot(s, vec3(0.3, 0.59, 0.11))), s, 1.6);
-          s = clamp((s - 0.5) * 0.90 + 0.50, 0.0, 1.0) * 1.06;
+          s = clamp((s - 0.5) * 0.90 + 0.50, 0.0, 1.0) * 1.00;
           // Sentinel 2016 paints every unpaved plot and verge saturated green; December ground here is dust,
           // dry grass and grey paving, so green pixels are pulled toward warm khaki at similar luminance.
           float gg = dot(s, vec3(0.3, 0.59, 0.11));
