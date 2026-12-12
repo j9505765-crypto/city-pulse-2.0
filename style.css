@@ -19,7 +19,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;color:var(--fg
 .card h1{margin:0;font-size:30px;letter-spacing:.02em}.card p{margin:.3em 0}
 .track{height:3px;background:rgba(255,255,255,.14);overflow:hidden}
 #bar{height:100%;width:0;background:var(--acc);transition:width .25s}
-#loadmsg{margin:6px 0 0;text-align:center;font-size:12px;color:#dfe7f1;background:rgba(9,19,32,.82);display:inline-block;padding:4px 10px;border-radius:10px;position:relative;left:50%;transform:translateX(-50%)}
+#loadmsg{margin:6px 0 0;text-align:center;font-size:12px;color:#dfe7f1;background:rgba(38,52,70,.82);display:inline-block;padding:4px 10px;border-radius:10px;position:relative;left:50%;transform:translateX(-50%)}
 .muted{color:var(--mut)}.small{font-size:12px}
 #top{position:fixed;z-index:10;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:10px calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left))}
 .brand{font-weight:800;background:var(--bg);padding:8px 12px;border-radius:12px;border:1px solid var(--bd);backdrop-filter:blur(8px);white-space:nowrap}
@@ -128,14 +128,14 @@ body[data-mode=fly] #earthbtn{display:none}
 .btn:active,#chips button:active{transform:scale(.97)}
 .btn:hover,#chips button:hover{background:rgba(43,61,83,.92);border-color:rgba(242,182,109,.55)}
 .btn.on{background:linear-gradient(135deg,#f2c181,#e8a65a);color:#21170c;border-color:#f5c78f}
-#dock{background:rgba(8,17,29,.88);border-color:rgba(255,255,255,.19);box-shadow:0 12px 38px rgba(0,0,0,.36)}
+#dock{background:rgba(38,52,70,.88);border-color:rgba(255,255,255,.19);box-shadow:0 12px 38px rgba(0,0,0,.36)}
 #dock .btn{background:transparent;border-color:transparent}
 #dock .btn.on{background:linear-gradient(135deg,#f2c181,#e8a65a)}
-#chips button{background:rgba(9,19,32,.83);border-color:rgba(255,255,255,.17);box-shadow:0 5px 20px rgba(0,0,0,.2)}
-#layerbtn,.zbtn{background:rgba(9,19,32,.88);border-color:rgba(255,255,255,.2)}
-#credit{background:linear-gradient(90deg,rgba(5,10,18,.78),rgba(5,10,18,.5),rgba(5,10,18,.78));backdrop-filter:blur(8px)}
-#hint{background:rgba(8,17,29,.88);border-color:rgba(255,255,255,.16)}
-#toast{background:rgba(9,19,32,.96);border-color:rgba(242,182,109,.28);box-shadow:0 12px 35px rgba(0,0,0,.3)}
+#chips button{background:rgba(38,52,70,.83);border-color:rgba(255,255,255,.17);box-shadow:0 5px 20px rgba(0,0,0,.2)}
+#layerbtn,.zbtn{background:rgba(38,52,70,.88);border-color:rgba(255,255,255,.2)}
+#credit{background:linear-gradient(90deg,rgba(38,52,70,.78),rgba(38,52,70,.5),rgba(38,52,70,.78));backdrop-filter:blur(8px)}
+#hint{background:rgba(38,52,70,.88);border-color:rgba(255,255,255,.16)}
+#toast{background:rgba(38,52,70,.96);border-color:rgba(242,182,109,.28);box-shadow:0 12px 35px rgba(0,0,0,.3)}
 .lbl.place{text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 20px rgba(0,0,0,.7);letter-spacing:.08em}
 .lbl.stn{background:rgba(22,55,88,.88);border:1px solid rgba(255,255,255,.2);box-shadow:0 3px 12px rgba(0,0,0,.35)}
 #loading{background:transparent}

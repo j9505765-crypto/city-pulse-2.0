@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.6';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=5.7';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -201,7 +201,7 @@ export function makeBuildingMaterial(U) {
         diffuseColor.rgb = mix(wallc, mix(gl2, gl2 * 0.35, uNight), gm);
         win = gm;
       }
-      diffuseColor.rgb *= mix(1.0, mix(0.46, 1.0, smoothstep(0.0, 9.0, vWp.y)), wall);
+      diffuseColor.rgb *= mix(1.0, mix(0.66, 1.0, smoothstep(0.0, 9.0, vWp.y)), wall);
       // floor-slab shadow lines and low-frequency grime so walls stop reading flat
       float slab = wall * step(0.82, fy) * step(fy, 0.97) * step(3.0, vWp.y);
       diffuseColor.rgb *= 1.0 - 0.13 * slab;
@@ -349,7 +349,7 @@ function dashInto(o, flat, w, y, color, dash, gap) {
 }
 
 export const ROAD_W = [18, 15, 12, 9.5, 6.5, 3.8, 1.8];
-export const ROAD_C = [0x4b4f57, 0x50545c, 0x565a62, 0x5e6269, 0x6a6e74, 0x777b80, 0xa89f8c];
+export const ROAD_C = [0x6d727e, 0x747a85, 0x7d828e, 0x888e97, 0x9aa0a8, 0xacb2b9, 0xc9bea8];
 
 export function buildRoads(roads) {
   const chunks = new Map();
@@ -427,7 +427,7 @@ export function makeGroundMaterial() {
       float aoShade = 1.0;
       if (uAOOn > 0.5) {
         vec2 auv = vec2((vGp.x - uAOBox.x) / uAOBox.z, 1.0 - ((-vGp.z) - uAOBox.y) / uAOBox.w);
-        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.62 * texture2D(uAO, auv).r;
+        if (auv.x > 0.0 && auv.x < 1.0 && auv.y > 0.0 && auv.y < 1.0) aoShade = 1.0 - 0.4 * texture2D(uAO, auv).r;
       }
       if (uTer > 0.5) {
         float hh = clamp(vGp.y / 140.0, 0.0, 1.0);
@@ -611,7 +611,7 @@ export function makeTreeGeometry() {
   const c2 = new THREE.IcosahedronGeometry(1.7, 0); c2.translate(1.2, 3.7, 0.5);
   const c3 = new THREE.IcosahedronGeometry(1.4, 0); c3.translate(-1.0, 4.0, -0.5);
   const paint = (g, col, jit) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); const c = new THREE.Color(col); const p = g.attributes.position; for (let i = 0; i < n; i++) { const j = jit ? 0.72 + 0.5 * Math.abs(Math.sin(p.getX(i) * 12.3 + p.getY(i) * 7.7 + p.getZ(i) * 5.1)) : 1; a[i * 3] = c.r * j; a[i * 3 + 1] = c.g * j; a[i * 3 + 2] = c.b * j; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
-  paint(trunk, 0x6b4a2f); paint(c1, 0x4f8a3c, 1); paint(c2, 0x579440, 1); paint(c3, 0x477f36, 1);
+  paint(trunk, 0x8a6440); paint(c1, 0x6aa652, 1); paint(c2, 0x74b45c, 1); paint(c3, 0x64a04c, 1);
   const merge = (gs) => { const pos = [], col = [], nor = [], idx = []; let off = 0; for (const g0 of gs) { const g = g0.index ? g0 : g0; const p = g.attributes.position, n = g.attributes.normal, cc = g.attributes.color; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(cc.getX(i), cc.getY(i), cc.getZ(i)); } if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + off); else for (let i = 0; i < p.count; i++) idx.push(i + off); off += p.count; } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); m.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); m.setIndex(idx); return m; };
   return merge([trunk, c1, c2, c3]);
 }
