@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.3';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=6.4';
 
 export const CH = 500; // chunk size in metres
 const TCOL = { 2: [0xb7c4d4, 0xc3cdd8, 0xa9b9cc], 3: [0x9aa0a6, 0xa8a49a, 0x8e9aa3], 4: [0xf4efe6, 0xf2d9b6, 0xe9e3d3], 5: [0xf0e3a8, 0xe6d9a0, 0xd9e6b8] };
@@ -604,6 +604,71 @@ export function paintGeom(g, col, jit) {
     a[i * 3] = c.r * j; a[i * 3 + 1] = c.g * j; a[i * 3 + 2] = c.b * j;
   }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+}
+
+// Compound walls: the thing that turns a field of buildings into plots, lanes and frontages.
+// Built as one merged vertex-coloured mesh (3 quads per segment: outer face, inner face, top) so the
+// whole town is a single draw call. Heights, colours and gate positions vary per plot; some sides are
+// broken and some plots have no wall at all, which is how Indian plots actually read from above.
+export function compoundWalls(BLIST, terrainH, seed = 4242) {
+  const r = rng(seed);
+  const pos = [], nor = [], col = [];
+  const PAL = [0xe2dccd, 0xd9d3c6, 0xc8a878, 0xd8cdb4, 0x9c968c, 0xd2b0a2, 0xaab2b6, 0x9a6f53, 0xbfc4b8, 0xc4b393];
+  const tmp = new THREE.Color();
+  const push = (x, y, z, nx, ny, nz, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
+  const quad = (a, b, c2, d, n, c) => {
+    push(a[0], a[1], a[2], n[0], n[1], n[2], c); push(b[0], b[1], b[2], n[0], n[1], n[2], c); push(c2[0], c2[1], c2[2], n[0], n[1], n[2], c);
+    push(a[0], a[1], a[2], n[0], n[1], n[2], c); push(c2[0], c2[1], c2[2], n[0], n[1], n[2], c); push(d[0], d[1], d[2], n[0], n[1], n[2], c);
+  };
+  const seg = (ax, az, bx, bz, yb, h, c, th) => {
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 0.04) return;
+    const ux = dx / L, uz = dz / L, nx = -uz, nz = ux, hx = nx * th * 0.5, hz = nz * th * 0.5;
+    const y1 = yb + h;
+    quad([ax + hx, yb, az + hz], [bx + hx, yb, bz + hz], [bx + hx, y1, bz + hz], [ax + hx, y1, az + hz], [nx, 0, nz], c);
+    quad([bx - hx, yb, bz - hz], [ax - hx, yb, az - hz], [ax - hx, y1, az - hz], [bx - hx, y1, bz - hz], [-nx, 0, -nz], c);
+    quad([ax + hx, y1, az + hz], [bx + hx, y1, bz + hz], [bx - hx, y1, bz - hz], [ax - hx, y1, az - hz], [0, 1, 0], c);
+  };
+  let plots = 0;
+  for (const b of BLIST) {
+    const f = b[2]; if (!f || f.length < 8) continue;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < f.length; i += 2) { const X = f[i], Y = f[i + 1]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+    const w = x1 - x0, d = y1 - y0, area = w * d;
+    if (area < 40 || area > 5000) continue;
+    if (r() > 0.70) continue;
+    // the wall runs around the plot, not around the building: a 4-13 m yard keeps the building inside
+    // the compound instead of hiding the wall behind itself when seen from above
+    const m = 4 + r() * 9;
+    const ax0 = x0 - m, ax1 = x1 + m, ay0 = y0 - m, ay1 = y1 + m;
+    const h = (r() < 0.10 ? 1.05 : 1.6) + r() * 0.8;
+    const c = tmp.clone().setHex(PAL[Math.floor(r() * PAL.length)]).offsetHSL(0, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06);
+    const yb = terrainH((ax0 + ax1) / 2, (ay0 + ay1) / 2) - 0.1;
+    const th = 0.18;
+    const sides = [[ax0, -ay0, ax1, -ay0], [ax1, -ay0, ax1, -ay1], [ax1, -ay1, ax0, -ay1], [ax0, -ay1, ax0, -ay0]];
+    const gate = Math.floor(r() * 4);
+    plots++;
+    for (let si = 0; si < 4; si++) {
+      if (si !== gate && r() < 0.14) continue;
+      const [sx0, sz0, sx1, sz1] = sides[si];
+      if (si === gate) {
+        const L = Math.hypot(sx1 - sx0, sz1 - sz0), t = 0.25 + r() * 0.5, gw = 1.3 + r() * 1.1;
+        const g0 = Math.max(0.02, t - gw / (2 * L)), g1 = Math.min(0.98, t + gw / (2 * L));
+        const at = (u) => [sx0 + (sx1 - sx0) * u, sz0 + (sz1 - sz0) * u];
+        const p0 = at(0), p1 = at(g0), p2 = at(g1), p3 = at(1);
+        seg(p0[0], p0[1], p1[0], p1[1], yb, h, c, th);
+        seg(p2[0], p2[1], p3[0], p3[1], yb, h, c, th);
+        seg(p1[0], p1[1], p1[0] + 0.03, p1[1] + 0.03, yb, h + 0.45, c, 0.36);
+        seg(p2[0], p2[1], p2[0] + 0.03, p2[1] + 0.03, yb, h + 0.45, c, 0.36);
+      } else seg(sx0, sz0, sx1, sz1, yb, h, c, th);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.userData.plots = plots;
+  return g;
 }
 
 export function makeBoatGeometry() {
