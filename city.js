@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { origin as geoOrigin, scale as geoScale } from './geo.js?v=8.2';
+import { origin as geoOrigin, scale as geoScale } from './geo.js?v=8.3';
 
 export const CH = 500; // chunk size in metres
 // these are the roof/type palettes; 2 and 3 were cold blue-greys, which is where the frame's blue cast came from

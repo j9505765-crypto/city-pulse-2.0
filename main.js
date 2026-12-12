@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=8.2';
+import { createLivingCity } from './living_city.js?v=8.3';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=8.2';
-import { createEnv, WEATHER } from './env.js?v=8.2';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=8.2';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=8.3';
+import { createEnv, WEATHER } from './env.js?v=8.3';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=8.3';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -135,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '8.2';
+const BUILDID = '8.3';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -238,7 +238,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=8.2', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=8.3', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -317,6 +317,7 @@ async function load() {
   const buildLiving = () => { const t0 = performance.now(); tag(() => { livingCity = createLivingCity({ THREE, scene, DATA, BUSSTOPS, isTouch, GLTFLoader }); }); window.__T.push([-1, 'deferred:living', Math.round(performance.now() - t0)]); };
   tag(makeAutoStands);
   tm('makeStreetClutter', makeStreetClutter);
+  tm('makeShopfronts', makeShopfronts);
   tm('makeStreetCows', makeStreetCows);
   tm('makeLevelCrossings', makeLevelCrossings);
   tm('makeBusStops', makeBusStops);
@@ -344,7 +345,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=8.2', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=8.3', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -890,6 +891,80 @@ function makeStreetCows() {
   });
   for (const m of [body, head, legs, horns]) { m.frustumCulled = false; m.renderOrder = 8; scene.add(m); }
   window.__cows = n;
+}
+
+// ---------- shopfronts: a coloured band at ground level plus an awning on the road-facing wall ----------
+function makeShopfronts() {
+  const r = rng(3131);
+  const BL = BUILDING_LIST || DATA.b;
+  const anchor = DATA.pois.find((p) => p[0] === 'Bhayandar') || [-241.8, 0, 1679];
+  const AX = anchor[2], AY = anchor[3];
+  const CELL = 50, rg = new Map(), o = {};
+  for (const [k, , f] of DATA.r) {
+    if (k > 4) continue;
+    const p = makePath(f); if (p.len < 30) continue;
+    for (let s = 3; s < p.len; s += 6) {
+      sampleAt(p, s, o);
+      const key = Math.floor(o.x / CELL) + ':' + Math.floor(o.y / CELL);
+      let a = rg.get(key); if (!a) rg.set(key, a = []); a.push(o.x, o.y);
+    }
+  }
+  const nearestRoad = (x, y) => {
+    const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+    let bx = 0, by = 0, bd = 1e9;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const a = rg.get((gx + i) + ':' + (gy + j)); if (!a) continue;
+      for (let k = 0; k < a.length; k += 2) { const dx = a[k] - x, dy = a[k + 1] - y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bx = a[k]; by = a[k + 1]; } }
+    }
+    return bd < 1e9 ? { x: bx, y: by, d: Math.sqrt(bd) } : null;
+  };
+  const FRONT = [0x2f4a6b, 0x8a3f3a, 0x3f5a3a, 0xb5762f, 0x6b4a7a, 0x2f6b6b, 0x8f8a80, 0x7a5a3a, 0x40566b, 0xa8563f];
+  const AWN = [0xd8d2c4, 0x8a3f3a, 0x2f4a6b, 0x3f5a3a, 0xc9a23a, 0xb5ae9e];
+  const bands = [], awns = [];
+  for (const b of BL) {
+    const f = b[2]; if (!f || f.length < 8) continue;
+    const np = f.length / 2;
+    let cx = 0, cy = 0;
+    for (let i = 0; i < f.length; i += 2) { cx += f[i]; cy += f[i + 1]; }
+    cx /= np; cy /= np;
+    if ((cx - AX) ** 2 + (cy - AY) ** 2 > 700 * 700) continue;
+    const nr = nearestRoad(cx, cy);
+    if (!nr || nr.d > 40) continue;
+    // the built wall is the footprint edge, so the band goes on the edge nearest the road, not the bbox side
+    let be = null, bd = 1e9;
+    for (let i = 0; i < np; i++) {
+      const ax = f[2 * i], ay = f[2 * i + 1];
+      const bx = f[2 * ((i + 1) % np)], by = f[2 * ((i + 1) % np) + 1];
+      const L = Math.hypot(bx - ax, by - ay); if (L < 3.5) continue;
+      const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      const d2 = (mx - nr.x) ** 2 + (my - nr.y) ** 2;
+      if (d2 < bd) { bd = d2; be = { ax, ay, bx, by, L }; }
+    }
+    if (!be) continue;
+    const dx = (be.bx - be.ax) / be.L, dy = (be.by - be.ay) / be.L;
+    let nx = dy, ny = -dx;
+    const mx = (be.ax + be.bx) / 2, my = (be.ay + be.by) / 2;
+    if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    const yaw = Math.atan2(dy, dx);
+    const hh = 2.7 + r() * 0.6;
+    bands.push([mx + nx * 0.22, -(my + ny * 0.22), yaw, be.L * 0.94, hh, r()]);
+    if (r() < 0.55) awns.push([mx + nx * 0.7, -(my + ny * 0.7), yaw, be.L * 0.9, hh + 0.16, r()]);
+  }
+  if (!bands.length) return;
+  const d = new THREE.Object3D(), col = new THREE.Color();
+  const mk = (list, cols, seed) => {
+    if (!list.length) return;
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), list.length);
+    list.forEach(([x, z, yaw, sw, hh], i) => {
+      d.position.set(x, 0, z); d.rotation.set(0, yaw, 0); d.scale.set(sw, hh, 0.38);
+      d.updateMatrix(); m.setMatrixAt(i, d.matrix);
+      col.set(cols[Math.abs(Math.floor(Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453)) % cols.length]); m.setColorAt(i, col);
+    });
+    m.frustumCulled = false; m.renderOrder = 6; scene.add(m);
+  };
+  mk(bands, FRONT, 5);
+  mk(awns, AWN, 9);
+  window.__shopfronts = bands.length;
 }
 
 // ---------- auto-rickshaw stands at stations ----------
