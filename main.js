@@ -1,10 +1,10 @@
 import * as THREE from './three.module.js';
-import { createLivingCity } from './living_city.js?v=7.6';
+import { createLivingCity } from './living_city.js?v=7.7';
 import { GLTFLoader } from './GLTFLoader.js';
 import { OrbitControls } from './OrbitControls.js';
-import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.6';
-import { createEnv, WEATHER } from './env.js?v=7.6';
-import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.6';
+import { buildBuildings, makeBuildingMaterial, flatPolys, buildRoads, buildLines, makePath, sampleAt, rng, CH, makeGroundMaterial, loadSatellite, bakeAO, treePositions, makeTreeGeometry, boatPositions, makeBoatGeometry, mergeGeoms, paintGeom, compoundWalls } from './city.js?v=7.7';
+import { createEnv, WEATHER } from './env.js?v=7.7';
+import { setOrigin as geoSetOrigin, scale as geoScale, toLatLon as geoToLatLon, toXY as geoToXY } from './geo.js?v=7.7';
 import { EffectComposer } from './post/postprocessing/EffectComposer.js';
 import { RenderPass } from './post/postprocessing/RenderPass.js';
 import { ShaderPass } from './post/postprocessing/ShaderPass.js';
@@ -135,7 +135,7 @@ function makeTerrain(groundMat) {
 scene.add(tagMeshes);
 const buildingMeshes = [];
 
-const BUILDID = '7.6';
+const BUILDID = '7.7';
 const __T = window.__T = [];
 const setProgress = (p, msg) => { __T.push([p, msg, Math.round(performance.now())]); $('#bar').style.width = p + '%'; $('#loadmsg').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -238,7 +238,7 @@ async function load() {
   const RVW = [70, 25, 9, 600];
   addFlat(buildLines(DATA.rv.filter(([k]) => k !== 0).map(([k, f]) => ({ f, k })), (i) => RVW[i.k], () => 0x44514a, () => 0), 3, 0.15, waterMat);
   // main creek in Map/Terrain modes: water mask classified from the Sentinel-2 imagery (smooth, grey-brown, large connected area)
-  new THREE.TextureLoader().load('./creek.png?v=7.6', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
+  new THREE.TextureLoader().load('./creek.png?v=7.7', (t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; const u = groundMat.userData.sat; u.uCreek.value = t; u.uCreekTile.value.set(11505, 7294, 6, 5); u.uCreekOn.value = 1; });
 
   setProgress(35, 'Laying railway and roads');
   await tick();
@@ -311,6 +311,7 @@ async function load() {
   tag(makeStreetLights);
   tag(makeTrees);
   tm('makeStations', makeStations);
+  tm('makeStationCrowd', makeStationCrowd);
   tag(makeBoats);
   // Living-city layer replaces the old static crowd/traffic/train placeholders.
   const buildLiving = () => { const t0 = performance.now(); tag(() => { livingCity = createLivingCity({ THREE, scene, DATA, BUSSTOPS, isTouch, GLTFLoader }); }); window.__T.push([-1, 'deferred:living', Math.round(performance.now() - t0)]); };
@@ -341,7 +342,7 @@ async function load() {
   async function loadDetail() {
     if (kitLoading || kitMeshes) return; kitLoading = true; dStat = 'loading'; showBuild();
     const u = layerRefs.groundMat.userData.sat;
-    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.6', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
+    await new Promise((res) => new THREE.TextureLoader().load('./facade_atlas.png?v=7.7', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; u.uAtlas.value = t; res(); }, undefined, res));
     try {
       // Roof props measured 5 to 8 pixels on screen but the Blender kit was 808 triangles each, 5.25M
       // triangles for the whole town. Same props, same silhouettes at this distance, built from 12 to 50
@@ -479,6 +480,76 @@ function makeRoofProps() {
 let roofProps = [];
 let ROOFPROP_LIST = null; // the filtered building list, so props are never left on a dropped footprint
 let roofLists = null; const tm_ph = null;
+
+// ---------- platform crowds ----------
+// Standing figures on the platforms, clustered near the middle and the entrances rather than spread evenly.
+// Count follows the clock: busy at the morning and evening peaks, almost empty at 3 am. Generated, not surveyed.
+function stationCrowdWeight(t) {
+  const peaks = [[6.5, 11.2, 1.0], [15.8, 20.6, 1.0], [11.2, 15.8, 0.6], [5.4, 6.5, 0.5], [20.6, 22.6, 0.35]];
+  let w = 0.08;
+  for (const p of peaks) if (t >= p[0] && t <= p[1]) w = Math.max(w, p[2]);
+  return w;
+}
+let stationCrowd = null;
+function updateStationCrowd() {
+  if (!stationCrowd) return;
+  const w = stationCrowdWeight(env.st.t);
+  const n = Math.round(stationCrowd[0].userData.total * w);
+  for (const m of stationCrowd) m.count = Math.max(0, Math.min(m.userData.total, n));
+}
+function makeStationCrowd() {
+  const names = ['Bhayandar', 'Mira Road', 'Mira Road Station East'];
+  const spots = DATA.pois.filter((p) => names.includes(p[0]) && p[1] === 'station');
+  const pos = [], seeds = [];
+  const r = rng(3301);
+  for (const sp of spots) {
+    const sx = sp[2], sy = sp[3];
+    let best = null;
+    for (const rail of DATA.rail) {
+      const f = rail[2];
+      for (let i = 0; i < f.length / 2 - 1; i++) {
+        const x0 = f[2 * i], y0 = f[2 * i + 1], x1 = f[2 * i + 2], y1 = f[2 * i + 3];
+        const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy;
+        if (!L2) continue;
+        let t = ((sx - x0) * dx + (sy - y0) * dy) / L2; t = Math.max(0, Math.min(1, t));
+        const px = x0 + t * dx, py = y0 + t * dy, d2 = (sx - px) ** 2 + (sy - py) ** 2;
+        if (!best || d2 < best.d2) best = { d2, px, py, ang: Math.atan2(dy, dx) };
+      }
+    }
+    if (!best || best.d2 > 40000) continue;
+    let nx = -Math.sin(best.ang), ny = Math.cos(best.ang);
+    const side = Math.sign((sx - best.px) * nx + (sy - best.py) * ny) || 1;
+    nx *= side; ny *= side;
+    const cx0 = best.px + nx * 14, cy0 = best.py + ny * 14;
+    for (let i = 0; i < 70; i++) {
+      const cl = r();
+      const along = cl < 0.66 ? (r() - 0.5) * 70 : (r() - 0.5) * 180;
+      const across = (r() - 0.5) * 11 + (r() < 0.35 ? 5.2 : 0);
+      pos.push(cx0 + Math.cos(best.ang) * along - Math.sin(best.ang) * across, 1.45, -(cy0 + Math.sin(best.ang) * along + Math.cos(best.ang) * across));
+      seeds.push(r());
+    }
+  }
+  if (!pos.length) return;
+  const n = pos.length / 3;
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 0.95, 3, 6), mat, n);
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 6, 5), mat, n);
+  const d = new THREE.Object3D(), col = new THREE.Color();
+  const shirts = [0xd8d4c8, 0x2f4a6b, 0x8a3f3a, 0x3f5a3a, 0xd8b93a, 0x6b6f78, 0xb06a8a, 0x4a4a52];
+  const skin = [0x8d5a3b, 0xa8704a, 0x6f4630, 0xc08a5e];
+  for (let i = 0; i < n; i++) {
+    d.position.set(pos[i * 3], pos[i * 3 + 1] + 0.75, pos[i * 3 + 2]);
+    d.rotation.set(0, seeds[i] * 6.28, 0); d.updateMatrix();
+    body.setMatrixAt(i, d.matrix);
+    col.set(shirts[(seeds[i] * shirts.length) | 0]); body.setColorAt(i, col);
+    d.position.y = pos[i * 3 + 1] + 1.62; d.updateMatrix();
+    head.setMatrixAt(i, d.matrix);
+    col.set(skin[(seeds[i] * skin.length) | 0]); head.setColorAt(i, col);
+  }
+  for (const m of [body, head]) { m.frustumCulled = false; m.renderOrder = 9; m.userData.total = n; scene.add(m); }
+  stationCrowd = [body, head];
+  updateStationCrowd();
+}
 
 // ---------- station landmarks (railway stations as platform + blue canopy) ----------
 function makeStations() {
@@ -1506,6 +1577,7 @@ function loop() {
   if (window.__roadMat) window.__roadMat.color.setScalar(1 - e.wet * 0.35);
   if (lightPts) { lightPts.material.opacity = Math.min(1, U.night.value * 1.1); lightPts.visible = U.night.value > 0.02; lightPts.geometry.setDrawRange(0, Math.min(Q.lights, lightPts.userData.total)); lightPts.material.size = 22; }
   if (livingCity) { livingCity.update(dt, T, env.st.t); if (frame % 45 === 0) livingCity.setHour(env.st.t); }
+  updateStationCrowd();
   updateBoats(T);
   if (frame % 2 === 0) updateLabels();
   updateScaleHud();

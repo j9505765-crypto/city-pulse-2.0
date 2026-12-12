@@ -139,6 +139,12 @@ export function createLivingCity({ THREE, scene, DATA, BUSSTOPS = [], isTouch = 
   // Station coordinates are snapped to the closest real rail segment.
   const stops=stations.flatMap(st=>rails.map(p=>{let b=null;for(let s=0;s<p.len;s+=Math.max(5,p.len/180)){const q=at(p,s),d=(q.x-st.x)**2+(q.y-st.y)**2;if(!b||d<b.d)b={p,s,q,d};}return b&&b.d<250**2?b:null;})).filter(Boolean);
   const platformPeople=npc.filter(n=>n.zone.kind==='station').slice(0,Math.min(36,npc.length));
+  // distance along the lead train's rail to the Bhayandar platform, used for the deterministic dwell
+  let dwellS=-1;
+  {
+    const bh=stops.filter(st=>st&&st.p===rails[0]).sort((a,b)=>Math.abs(a.q.x-(-241.8))+Math.abs(a.q.y-1679)-Math.abs(b.q.x-(-241.8))-Math.abs(b.q.y-1679))[0];
+    if(bh) dwellS=bh.s;
+  }
   // Train riders are visible silhouettes behind coach windows.
   const riderBodyGeo=new THREE.CapsuleGeometry(.14,.42,3,6), riderHeadGeo=new THREE.SphereGeometry(.11,7,6), riderBodyMesh=new THREE.InstancedMesh(riderBodyGeo,new THREE.MeshLambertMaterial({color:0xffffff}),coachCount*12), riderHeadMesh=new THREE.InstancedMesh(riderHeadGeo,new THREE.MeshLambertMaterial({color:0xffffff}),coachCount*12);
   riderBodyMesh.frustumCulled=riderHeadMesh.frustumCulled=false;riderBodyMesh.renderOrder=riderHeadMesh.renderOrder=9;scene.add(riderBodyMesh,riderHeadMesh);
@@ -257,7 +263,15 @@ export function createLivingCity({ THREE, scene, DATA, BUSSTOPS = [], isTouch = 
     for(let ti=0;ti<activeTrainCount;ti++){
       const tr=trains[ti];
       const near=stops.filter(s=>s.p===tr.p).map(s=>({s,d:Math.abs(s.s-tr.s)})).sort((a,b)=>a.d-b.d)[0];
-      if(tr.stopTimer>0)tr.stopTimer-=dt;
+      // The lead train keeps a dwell at Bhayandar that is a function of the clock, not of when the page
+      // loaded: a 3 minute cycle where it stands at the platform for the first 62 seconds, then runs on and
+      // wraps. Deterministic, so at any given time of day you can say exactly where it is.
+      if(ti===0&&dwellS>=0){
+        const CYC=180,HOLD=62,phase=((dayTime*3600)%CYC+CYC)%CYC;
+        if(phase<HOLD){tr.s=dwellS;tr.stopTimer=Math.max(tr.stopTimer,0.5);}
+        else {tr.s=(dwellS+(phase-HOLD)*15)%tr.p.len;tr.stopTimer=0;}
+        tr.stopAt=dwellS;
+      } else if(tr.stopTimer>0)tr.stopTimer-=dt;
       else if(near&&near.d<20&&tr.stopAt!==near.s){tr.s=near.s;tr.stopAt=near.s;tr.stopTimer=18+rand()*8;}
       else {tr.s+=tr.speed*dt*tr.dir;if(tr.s>tr.p.len-30){tr.s=0;tr.stopAt=-1;}if(tr.s<0)tr.s=tr.p.len; if(tr.stopTimer<=0&&near&&near.d>90)tr.stopAt=-1;}
       for(let ci=0;ci<12;ci++){
